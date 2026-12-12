@@ -196,3 +196,95 @@ assert best_match(V, ">1.3.0 <2.0.0") is None
 assert best_match(V, "<2.0.0") == "1.3.0"
 assert best_match(V, "=2.0.0-rc.1") == "2.0.0-rc.1"
 """)
+
+
+@task("code.mini_lisp", "Hard: a small Lisp with closures and proper tail calls", tags=("hard",))
+def mini_lisp(rng):
+    return simple(
+        "Write `run(src: str)` that evaluates a program in a small Lisp and returns the value of its last expression. Syntax: "
+        "integers (arbitrary size), symbols, `#t`/`#f`, lists in parentheses, `;` comments to end of line. Special forms: "
+        "`(define name expr)`, `(define (f args...) body...)`, `(lambda (args...) body...)`, `(if c a b)`, `(let ((x e) ...) body...)`, "
+        "`(begin e...)`, `(set! name expr)`, `(quote x)` and `'x`. Builtins: `+ - * <  = >` (variadic + and *, `-` with one arg negates), "
+        "`quotient`, `remainder`, `list`, `car`, `cdr`, `cons`, `null?`. Only `#f` is false. Lists come back as Python lists, booleans "
+        "as True/False. Closures capture their defining environment. Calls in tail position must not grow the Python stack: a "
+        "tail-recursive loop of 200000 iterations must work. Errors (unbound symbol, wrong arity, calling a non-function) raise "
+        "`LispError` (define that class).",
+        """
+assert run("(+ 1 2 (* 3 4))") == 15
+assert run("(define (fact n) (if (< n 2) 1 (* n (fact (- n 1))))) (fact 25)") == 15511210043330985984000000
+assert run("(define (loop i acc) (if (= i 0) acc (loop (- i 1) (+ acc 1)))) (loop 200000 0)") == 200000
+assert run("(define (mk) (let ((n 0)) (lambda () (set! n (+ n 1)) n))) (define c (mk)) (c) (c) (c)") == 3
+assert run("(define (map f xs) (if (null? xs) '() (cons (f (car xs)) (map f (cdr xs))))) (map (lambda (x) (* x x)) '(1 2 3))") == [1, 4, 9]
+assert run("; comment\\n(let ((a 5) (b 7)) (begin (define z 1) (- a b z)))") == -3
+assert run("(if '() 1 2)") == 1 and run("(if #f 1 2)") == 2 and run("(quote (a (b)))") == ["a", ["b"]]
+assert run("(define (even? n) (if (= n 0) #t (odd? (- n 1)))) (define (odd? n) (if (= n 0) #f (even? (- n 1)))) (even? 100001)") is False
+for bad in ["(undefined-thing 1)", "((lambda (x) x))", "(5 3)"]:
+    try: run(bad); raise AssertionError(bad)
+    except LispError: pass
+""", max_tokens=32000)
+
+
+PATCH_BASE = """import os
+
+
+def load(path):
+    with open(path) as f:
+        return f.read()
+
+
+def save(path, text):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def size(path):
+    return os.path.getsize(path)
+"""
+
+
+@task("code.apply_patch", "Hard: apply a unified diff with offsets, like patch(1)", tags=("hard",))
+def apply_patch(rng):
+    return simple(
+        "Write `apply_patch(original: str, diff: str) -> str` that applies a unified diff (one file, any number of hunks) to "
+        "`original` and returns the new text. Hunk headers are `@@ -a,b +c,d @@` (counts default to 1 when omitted). Like GNU "
+        "patch, if a hunk's context does not match at its stated line, search outward (both directions, nearest first) for a "
+        "position where all its context and removed lines match exactly, and apply it there; later hunks keep the offset found. "
+        "If a hunk matches nowhere, raise `PatchError` (define it). Handle `\\\\ No newline at end of file` markers, and keep the "
+        "original's line endings otherwise.",
+        """
+B = '''""" + PATCH_BASE + """'''
+D1 = '''--- a/f.py
++++ b/f.py
+@@ -4,3 +4,4 @@
+ def load(path):
+-    with open(path) as f:
++    with open(path, encoding="utf-8") as f:
+         return f.read()
++
+@@ -15,2 +16,2 @@
+ def size(path):
+-    return os.path.getsize(path)
++    return os.stat(path).st_size
+'''
+out = apply_patch(B, D1)
+assert 'encoding="utf-8"' in out and "st_size" in out and "getsize" not in out
+# same patch, but the file gained three lines at the top: hunks must be found by offset
+out2 = apply_patch("#!/usr/bin/env python3\\n# header\\n\\n" + B, D1)
+assert out2 == "#!/usr/bin/env python3\\n# header\\n\\n" + out, out2
+try:
+    apply_patch(B.replace("def size", "def sz"), D1); raise AssertionError("should fail")
+except PatchError: pass
+D2 = '''--- a/x
++++ b/x
+@@ -1,2 +1,2 @@
+ a
+-b
+\\\\ No newline at end of file
++c
+\\\\ No newline at end of file
+'''
+assert apply_patch("a\\nb", D2) == "a\\nc"
+assert apply_patch("x\\r\\ny\\r\\n", "--- a\\n+++ b\\n@@ -1 +1 @@\\n-x\\n+z\\n") == "z\\r\\ny\\r\\n"
+""", max_tokens=32000)

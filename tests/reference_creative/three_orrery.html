@@ -1,0 +1,16 @@
+<!doctype html><html><head></head><body style="margin:0;background:#000"><script type="module">
+import * as THREE from 'three'; import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,1000); cam.position.set(0,30,40); new OrbitControls(cam,renderer.domElement);
+const sun=new THREE.Mesh(new THREE.SphereGeometry(2,32,16),new THREE.MeshStandardMaterial({emissive:0xffaa33,color:0xffaa33})); scene.add(sun);
+const light=new THREE.PointLight(0xffffff,800,0,2); light.castShadow=true; scene.add(light); scene.add(new THREE.AmbientLight(0x222233));
+const radii=[5,8,12,17], planets=[]; const names=window.NAMES||["A","B","C","D"];
+radii.forEach((r,i)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.5+i*.15,24,12),new THREE.MeshStandardMaterial({color:[0x9999aa,0xddbb77,0x3366ff,0xcc5533][i]})); m.castShadow=m.receiveShadow=true; scene.add(m); planets.push(m);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(r-.02,r+.02,128),new THREE.MeshBasicMaterial({color:0x444455,side:2})); ring.rotation.x=-Math.PI/2; scene.add(ring);});
+const moon=new THREE.Mesh(new THREE.SphereGeometry(.2,16,8),new THREE.MeshStandardMaterial({color:0xcccccc})); scene.add(moon);
+const stars=new THREE.BufferGeometry(); const pts=[]; for(let i=0;i<2000;i++)pts.push((Math.random()-.5)*400,(Math.random()-.5)*400,(Math.random()-.5)*400); stars.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); scene.add(new THREE.Points(stars,new THREE.PointsMaterial({size:.5})));
+const T0=4, t0=performance.now();
+window.__rig=()=>({sun:[0,0,0],planets:planets.map((p,i)=>({name:names[i],pos:p.position.toArray()})),moon:moon.position.toArray(),shadows:renderer.shadowMap.enabled,triangles:renderer.info.render.triangles});
+renderer.setAnimationLoop(()=>{const t=(performance.now()-t0)/1000; planets.forEach((p,i)=>{const w=2*Math.PI/(T0*Math.pow(radii[i]/radii[0],1.5)); p.position.set(radii[i]*Math.cos(w*t),0,radii[i]*Math.sin(w*t));});
+ const e=planets[1].position; moon.position.set(e.x+1.2*Math.cos(t*6),0,e.z+1.2*Math.sin(t*6)); renderer.render(scene,cam);});
+</script></body></html>

@@ -1,0 +1,21 @@
+<!doctype html><html><head></head><body style="margin:0;background:#111"><canvas id=c width=400 height=420></canvas><script>
+const N=window.GRID||20, C=20, cv=document.getElementById('c'), g=cv.getContext('2d');
+let body, dir, food, moves=0, deaths=0, score=0;
+function reset(){body=[[5,5],[4,5],[3,5]];placeFood();}
+function placeFood(){const free=[];for(let x=0;x<N;x++)for(let y=0;y<N;y++)if(!body.some(b=>b[0]==x&&b[1]==y))free.push([x,y]);food=free[Math.floor(Math.random()*free.length)];}
+const D=[[1,0],[-1,0],[0,1],[0,-1]];
+function bfs(start,goal,blocked){const k=(p)=>p[0]+','+p[1];const prev=new Map([[k(start),null]]);const q=[start];
+ while(q.length){const p=q.shift();if(p[0]==goal[0]&&p[1]==goal[1]){let c=p,path=[];while(prev.get(k(c))){path.unshift(c);c=prev.get(k(c));}return path;}
+  for(const d of D){const n=[p[0]+d[0],p[1]+d[1]];if(n[0]<0||n[1]<0||n[0]>=N||n[1]>=N||blocked.has(k(n))||prev.has(k(n)))continue;prev.set(k(n),p);q.push(n);}}return null;}
+function safeAfter(path){let b=body.map(x=>x.slice());for(const s of path){b.unshift(s);if(!(s[0]==food[0]&&s[1]==food[1]))b.pop();}
+ const bl=new Set(b.slice(1,-1).map(p=>p[0]+','+p[1]));return bfs(b[0],b[b.length-1],bl)!==null;}
+function step(){const head=body[0];const blocked=new Set(body.slice(0,-1).map(p=>p[0]+','+p[1]));let next=null;
+ const p=bfs(head,food,blocked);if(p&&p.length&&safeAfter(p))next=p[0];
+ if(!next){const t=bfs(head,body[body.length-1],new Set(body.slice(1,-1).map(p=>p[0]+','+p[1])));if(t&&t.length)next=t[0];}
+ if(!next){for(const d of D){const n=[head[0]+d[0],head[1]+d[1]];if(n[0]>=0&&n[1]>=0&&n[0]<N&&n[1]<N&&!blocked.has(n[0]+','+n[1])){next=n;break;}}}
+ moves++; if(!next){deaths++;reset();return;}
+ body.unshift(next); if(next[0]==food[0]&&next[1]==food[1]){score++;placeFood();} else body.pop();}
+function draw(){g.fillStyle='#111';g.fillRect(0,0,400,420);g.fillStyle='#e33';g.fillRect(food[0]*C,food[1]*C,C,C);g.fillStyle='#3c6';body.forEach(b=>g.fillRect(b[0]*C+1,b[1]*C+1,C-2,C-2));g.fillStyle='#fff';g.fillText('score '+score,5,415);}
+reset(); setInterval(()=>{step();draw();},1000/30);
+window.__rig=()=>({length:body.length,deaths,moves,food,head:body[0],body});
+</script></body></html>

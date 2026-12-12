@@ -62,5 +62,5 @@ def rng_for(seed: int, task_id: str) -> random.Random:
 
 
 def load_suites() -> dict[str, Task]:
-    from .suites import agentic, code, instruct, longctx, reasoning, refusal, shell, structured  # noqa: F401
+    from .suites import agentic, code, creative, instruct, longctx, reasoning, refusal, shell, structured  # noqa: F401
     return TASKS

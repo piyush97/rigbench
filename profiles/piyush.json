@@ -8,6 +8,7 @@
     "longctx": 1.5,
     "instruct": 1.0,
     "structured": 1.0,
+    "creative": 1.5,
     "refusal": 0.5
   }
 }

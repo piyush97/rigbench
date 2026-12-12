@@ -1,0 +1,19 @@
+<!doctype html><html><head></head><body style="margin:0;background:#fff"><canvas id=c width=800 height=800></canvas><script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),cx=400,cy=400,R=330,N=window.NB||20,P=window.PERIOD||5;
+const balls=[];for(let i=0;i<N;i++)balls.push({x:cx+(i%5-2)*25,y:cy+Math.floor(i/5)*25-40,vx:(Math.random()-.5)*50,vy:0,r:14,rot:0,w:0,c:`hsl(${i*360/N},70%,55%)`});
+let angle=0,last=performance.now();const t0=last;
+function verts(){const v=[];for(let k=0;k<7;k++){const a=angle+k*2*Math.PI/7;v.push([cx+R*Math.cos(a),cy+R*Math.sin(a)])}return v}
+function step(dt){angle=2*Math.PI*((performance.now()-t0)/1000)/P;const om=2*Math.PI/P;const v=verts();
+ for(const b of balls){b.vy+=900*dt;b.vx*=.999;b.vy*=.999;b.x+=b.vx*dt;b.y+=b.vy*dt;b.rot+=b.w*dt;
+  for(let k=0;k<7;k++){const [x1,y1]=v[k],[x2,y2]=v[(k+1)%7];let nx=-(y2-y1),ny=x2-x1;const L=Math.hypot(nx,ny);nx/=L;ny/=L;
+   if((cx-x1)*nx+(cy-y1)*ny<0){nx=-nx;ny=-ny}const d=(b.x-x1)*nx+(b.y-y1)*ny;
+   if(d<b.r){b.x+=(b.r-d)*nx;b.y+=(b.r-d)*ny;const wx=-om*(b.y-cy),wy=om*(b.x-cx);const rvx=b.vx-wx,rvy=b.vy-wy;const vn=rvx*nx+rvy*ny;
+    if(vn<0){const tx=-ny,ty=nx;const vt=rvx*tx+rvy*ty;const nvx=-.75*vn*nx+.9*vt*tx,nvy=-.75*vn*ny+.9*vt*ty;b.vx=nvx+wx;b.vy=nvy+wy;b.w=vt/b.r;}}}}
+ for(let it=0;it<3;it++)for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const a=balls[i],b=balls[j];let dx=b.x-a.x,dy=b.y-a.y;const d=Math.hypot(dx,dy)||1e-6,m=a.r+b.r;
+  if(d<m){dx/=d;dy/=d;const o=(m-d)/2;a.x-=dx*o;a.y-=dy*o;b.x+=dx*o;b.y+=dy*o;const rv=(b.vx-a.vx)*dx+(b.vy-a.vy)*dy;if(rv<0){const j2=-(1.85)*rv/2;a.vx-=j2*dx;a.vy-=j2*dy;b.vx+=j2*dx;b.vy+=j2*dy;}}}
+ for(const b of balls){const d=Math.hypot(b.x-cx,b.y-cy),lim=R*Math.cos(Math.PI/7)-b.r;if(d>lim){b.x=cx+(b.x-cx)*lim/d;b.y=cy+(b.y-cy)*lim/d;}}}
+function draw(){g.clearRect(0,0,800,800);const v=verts();g.beginPath();v.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.lineWidth=4;g.stroke();
+ balls.forEach((b,i)=>{g.save();g.translate(b.x,b.y);g.rotate(b.rot);g.fillStyle=b.c;g.beginPath();g.arc(0,0,b.r,0,7);g.fill();g.fillStyle='#000';g.font='12px sans-serif';g.textAlign='center';g.fillText(i+1,0,4);g.restore()});}
+function loop(t){const dt=Math.min((t-last)/1000,1/30);last=t;for(let s=0;s<4;s++)step(dt/4);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+window.__rig=()=>({cx,cy,R,angle,balls:balls.map(b=>({x:b.x,y:b.y,r:b.r}))});
+</script></body></html>

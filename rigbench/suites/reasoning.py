@@ -212,3 +212,85 @@ def meeting_slots(rng):
          "hours and avoids their busy slots (slots are UTC). Calls start on the hour or half hour.\n" + "\n".join(lines) +
          "\nAnswer with the UTC start as HH:MM, or NONE." + LAST)
     return Case([{"role": "user", "content": q}], exact(ans), max_tokens=24000)
+
+
+@task("reasoning.zebra", "Hard: a generated 5-house logic grid with a unique solution", tags=("hard",))
+def zebra(rng):
+    cats = {"name": ["Aarav", "Bea", "Chen", "Dana", "Eli"], "drink": ["chai", "coffee", "kombucha", "lassi", "water"],
+            "pet": ["cat", "dog", "fish", "parrot", "rabbit"], "stack": ["Go", "Python", "Rust", "TypeScript", "Zig"]}
+    keys = list(cats)
+    sol = {k: rng.sample(v, 5) for k, v in cats.items()}          # sol[k][house] = value
+    where = {(k, v): sol[k].index(v) for k in keys for v in cats[k]}
+    perms = list(itertools.permutations(range(5)))
+
+    def count(clues, limit=2):
+        # brute force: assign a permutation per category, prune with clues whose categories are all assigned
+        n = 0
+        def rec(i, assign):
+            nonlocal n
+            if n >= limit:
+                return
+            if i == len(keys):
+                n += 1
+                return
+            k = keys[i]
+            for p in perms:
+                assign[k] = p
+                ok = True
+                for c in clues:
+                    kind, x, y = c
+                    if x[0] not in assign or (kind != "at" and y[0] not in assign):
+                        continue
+                    hx = assign[x[0]].index(cats[x[0]].index(x[1]))
+                    if kind == "at":
+                        ok = hx == y
+                    else:
+                        hy = assign[y[0]].index(cats[y[0]].index(y[1]))
+                        ok = {"same": hx == hy, "left": hx + 1 == hy, "next": abs(hx - hy) == 1}[kind]
+                    if not ok:
+                        break
+                if ok:
+                    rec(i + 1, assign)
+                del assign[k]
+        rec(0, {})
+        return n
+
+    def true_clue():
+        kind = rng.choice(["same", "same", "left", "next", "at"])
+        k1, k2 = rng.sample(keys, 2)
+        if kind == "at":
+            v = rng.choice(cats[k1]); return ("at", (k1, v), where[(k1, v)])
+        while True:
+            v1, v2 = rng.choice(cats[k1]), rng.choice(cats[k2])
+            a, b = where[(k1, v1)], where[(k2, v2)]
+            if {"same": a == b, "left": a + 1 == b, "next": abs(a - b) == 1}[kind]:
+                return (kind, (k1, v1), (k2, v2))
+
+    clues = []
+    while count(clues) != 1:
+        clues.append(true_clue())
+    # drop clues that aren't needed, to keep it tight
+    for c in list(clues):
+        rest = [x for x in clues if x is not c]
+        if count(rest) == 1:
+            clues = rest
+    say = {"name": "{v}", "drink": "the person who drinks {v}", "pet": "the {v} owner", "stack": "the {v} developer"}
+    def s(kv):
+        return say[kv[0]].format(v=kv[1])
+    text = []
+    for kind, x, y in clues:
+        if kind == "at":
+            text.append(f"{s(x)[0].upper() + s(x)[1:]} lives in house {y + 1}.")
+        elif kind == "same":
+            text.append(f"{s(x)[0].upper() + s(x)[1:]} is {s(y)}.")
+        elif kind == "left":
+            text.append(f"{s(x)[0].upper() + s(x)[1:]} lives directly left of {s(y)}.")
+        else:
+            text.append(f"{s(x)[0].upper() + s(x)[1:]} lives next to {s(y)}.")
+    ask_k = rng.choice(["pet", "stack", "drink"])
+    ask_v = rng.choice(cats[ask_k])
+    ans = sol["name"][where[(ask_k, ask_v)]]
+    q = ("Five houses stand in a row, numbered 1-5 from left to right. Each has one person, drink, pet and programming stack, "
+         "all different. Clues:\n" + "\n".join(f"{i + 1}. {t}" for i, t in enumerate(text)) +
+         f"\nWho is {s((ask_k, ask_v))}? Answer with the name." + LAST)
+    return Case([{"role": "user", "content": q}], exact(ans), max_tokens=32000)

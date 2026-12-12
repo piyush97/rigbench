@@ -62,3 +62,8 @@ def logs_64k(rng):
 @task("longctx.logs_160k", "Three needles in ~160K tokens of logs", tags=("context", "slow"))
 def logs_160k(rng):
     return make(rng, 9000)
+
+
+@task("longctx.logs_300k", "Three needles in ~300K tokens of logs", tags=("context", "slow"))
+def logs_300k(rng):
+    return make(rng, 17000)

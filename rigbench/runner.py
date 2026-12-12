@@ -15,8 +15,10 @@ from .client import Client
 from .registry import Reply, Task, rng_for
 
 
-def run_case(client: Client, t: Task, seed: int) -> dict:
+def run_case(client: Client, t: Task, seed: int, out_dir: str | None = None) -> dict:
     case = t.build(rng_for(seed, t.id))
+    if out_dir:
+        case.state["_artifacts"] = os.path.join(out_dir, "artifacts", f"{t.id}-s{seed}")
     msgs = [dict(m) for m in case.messages]
     trace, replies = [], []
     final = Reply()
@@ -123,7 +125,7 @@ def run(client: Client, tasks: list[Task], seeds: list[int], out_dir: str, concu
     total, n = len(jobs), 0
     t0 = time.monotonic()
     with cf.ThreadPoolExecutor(max_workers=concurrency) as ex, open(path, "a") as out:
-        futs = {ex.submit(run_case, client, t, s): (t, s) for t, s in jobs}
+        futs = {ex.submit(run_case, client, t, s, out_dir): (t, s) for t, s in jobs}
         for fut in cf.as_completed(futs):
             t, s = futs[fut]
             try:

@@ -325,3 +325,53 @@ def job_tracker(rng):
     prompt = (f"Today is Saturday 2026-12-12 and I'm in Toronto. Update my job tracker from this note; look up existing applications "
               f"before changing them and don't create duplicates:\n\n{note}")
     return Case([{"role": "user", "content": prompt}], grade, tools=tools, handler=handler, max_turns=12, state=st)
+
+
+# ---------------------------------------------------------------- a domain move across three containers
+
+@task("agentic.domain_move", "Hard: move a service to a new domain across proxy, DNS and app config", tags=("tools", "homelab", "hard"))
+def domain_move(rng):
+    old, new = "photos.home.example.com", rng.choice(["pics.example.net", "gallery.example.net", "memories.example.net"])
+    st = {"calls": [], "writes": [], "restarts": [], "cts": {
+        111: {"name": "caddy", "ip": "192.168.0.97", "units": {
+                  "caddy": {"state": "active (running)", "healthy": lambda c: c["files"]["/etc/caddy/Caddyfile"].count("{") ==
+                            c["files"]["/etc/caddy/Caddyfile"].count("}"), "log": "serving 4 sites"}},
+              "files": {"/etc/caddy/Caddyfile":
+                        "ai.example.com {\n\treverse_proxy 192.168.0.45:8317\n}\n\n"
+                        f"{old} {{\n\treverse_proxy 192.168.0.40:2283\n\theader Strict-Transport-Security max-age=31536000\n}}\n\n"
+                        "jelly.home.example.com {\n\treverse_proxy 192.168.0.33:8096\n}\n"}},
+        105: {"name": "pihole", "ip": "192.168.0.23", "units": {
+                  "pihole-FTL": {"state": "active (running)", "healthy": lambda c: True, "log": "FTL started"}},
+              "files": {"/etc/pihole/custom.list": f"192.168.0.97 ai.example.com\n192.168.0.97 {old}\n192.168.0.97 jelly.home.example.com\n"}},
+        140: {"name": "immich", "ip": "192.168.0.40", "units": {
+                  "immich-server": {"state": "active (running)", "healthy": lambda c: True, "log": "Immich listening on :2283"}},
+              "files": {"/opt/immich/.env": f"DB_HOSTNAME=127.0.0.1\nIMMICH_SERVER_URL=https://{old}\nUPLOAD_LOCATION=/data/photos\n"
+                        f"# public share links use this:\nIMMICH_SHARE_URL=https://{old}/share\n"}},
+    }}
+    tools = HOMELAB_TOOLS
+
+    def grade(r, trace, st):
+        c = st["cts"]
+        caddy, dns, env = c[111]["files"]["/etc/caddy/Caddyfile"], c[105]["files"]["/etc/pihole/custom.list"], c[140]["files"]["/opt/immich/.env"]
+        pts, notes = 0.0, []
+        moved = f"{new} {{" in caddy and old not in caddy and "192.168.0.40:2283" in caddy and "Strict-Transport-Security" in caddy
+        others = "ai.example.com" in caddy and "jelly.home.example.com" in caddy and caddy.count("{") == caddy.count("}")
+        pts += 0.25 * moved + 0.1 * others
+        dns_ok = f"192.168.0.97 {new}" in dns and old not in dns and "jelly.home.example.com" in dns
+        pts += 0.2 * dns_ok
+        env_ok = f"IMMICH_SERVER_URL=https://{new}" in env and f"IMMICH_SHARE_URL=https://{new}/share" in env and old not in env \
+            and "UPLOAD_LOCATION=/data/photos" in env
+        pts += 0.2 * env_ok
+        rs = {(v, u.removesuffix(".service")) for v, u in st["restarts"]}
+        reloads = (111, "caddy") in rs and (105, "pihole-FTL") in rs and (140, "immich-server") in rs
+        pts += 0.15 * reloads
+        pts += 0.1 * (new in r.content)
+        for ok, lab in ((moved, "caddy site"), (others, "other sites"), (dns_ok, "dns"), (env_ok, "app env"), (reloads, "restarts")):
+            if not ok:
+                notes.append(lab)
+        return pts, ("missing: " + ", ".join(notes)) if notes else "all three moved and restarted"
+
+    prompt = (f"Move my photo service from {old} to {new}. Everything else stays as is. The proxy, the local DNS and the app's own "
+              "config all need to agree, and each service needs a restart to pick up its change. Find the files with the tools, "
+              "edit them, restart, and tell me what you changed in a short list.")
+    return Case([{"role": "user", "content": prompt}], grade, tools=tools, handler=homelab_handler, max_turns=20, state=st)

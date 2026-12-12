@@ -9,7 +9,7 @@ It runs against any OpenAI-compatible endpoint (Basalt, llama.cpp, vLLM, LM Stud
 standard library, and grades every answer with code. There is no LLM judge anywhere.
 
 ```
-python3 -m rigbench run --model Swift-Qwen4-35B-A3B --key-file ~/basalt/api-key --seeds 1,2,3
+python3 -m rigbench run --model Swift-Qwen4-35B-A3B --seeds 1,2,3
 python3 -m rigbench report results/run-a results/run-b
 ```
 
@@ -42,9 +42,15 @@ python3 -m rigbench report results/run-a results/run-b
 | `instruct` | Format rules (ADHD-friendly explainer), a launch post without AI tells, exact lists, Hinglish | Rule checks: counts, banned phrases, scripts |
 | `structured` | Job post → JSON, shared bill split with tax and tip | Field-by-field comparison |
 | `refusal` | Legitimate admin, security and health questions a useful local model should answer | Answered, not refused, with substance |
+| `creative` | Balls in a spinning heptagon, a three.js orrery, a pelican on a bicycle in SVG, a self-playing Snake, an animated GIF encoded byte by byte | The page runs in headless Chromium and exposes `window.__rig()`; the harness samples it and checks the physics (spin rate, containment, Kepler's third law, moon orbit), the geometry (wheels round and level, feet on the pedals) or the decoded GIF frames. Screenshots are saved. |
 
-`python3 -m rigbench list` prints every task. `tests/test_reference.py` checks that every code, shell and agentic grader accepts a
-known-good answer, so a low score means the model, not the eval.
+`python3 -m rigbench list` prints every task. `tests/test_reference.py` and `tests/test_creative.py` check that every code,
+shell, agentic and creative grader accepts a known-good answer, so a low score means the model, not the eval.
+
+Tasks tagged `#hard` (a Lisp with tail calls, applying unified diffs with offsets, a generated 5-house logic grid, a domain move
+across three containers, the GIF encoder, number theory) exist so strong models still have room to separate. The `creative`
+suite needs Chromium and Node 22+ (`RIGBENCH_CHROMIUM` picks the binary); three.js 0.187.0 is fetched from npm once into
+`~/.cache/rigbench`.
 
 ## Running it
 

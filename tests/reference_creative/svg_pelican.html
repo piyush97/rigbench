@@ -1,0 +1,22 @@
+<!doctype html><html><head></head><body style="margin:0">
+<svg id="s" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<rect width="800" height="600" fill="#cfe8ff"/><rect y="520" width="800" height="80" fill="#8fbc6b"/>
+<g id="bicycle" stroke="#333" stroke-width="6" fill="none">
+ <g id="back-wheel"><circle cx="250" cy="440" r="80"/><line x1="250" y1="360" x2="250" y2="520"/><line x1="170" y1="440" x2="330" y2="440"/><line x1="193" y1="383" x2="307" y2="497"/><line x1="307" y1="383" x2="193" y2="497"/></g>
+ <g id="front-wheel"><circle cx="550" cy="440" r="80"/><line x1="550" y1="360" x2="550" y2="520"/><line x1="470" y1="440" x2="630" y2="440"/><line x1="493" y1="383" x2="607" y2="497"/><line x1="607" y1="383" x2="493" y2="497"/></g>
+ <polyline points="250,440 380,440 330,330 250,440"/><polyline points="330,330 500,330 550,440"/><line x1="380" y1="440" x2="500" y2="330"/>
+ <line x1="320" y1="310" x2="360" y2="310"/><line x1="500" y1="330" x2="490" y2="290"/><line x1="470" y1="290" x2="520" y2="290"/><circle cx="380" cy="440" r="18"/></g>
+<g id="pelican">
+ <ellipse cx="370" cy="250" rx="90" ry="55" fill="#fafafa" stroke="#555" stroke-width="3"/>
+ <g id="wing"><path d="M300 240 Q370 190 440 250 Q380 280 300 240Z" fill="#ddd" stroke="#555" stroke-width="3"/></g>
+ <path d="M430 220 Q460 150 470 120" stroke="#fafafa" stroke-width="22" fill="none"/>
+ <circle cx="475" cy="110" r="26" fill="#fafafa" stroke="#555" stroke-width="3"/><circle cx="483" cy="104" r="4" fill="#111"/>
+ <g id="beak"><path d="M495 108 L640 125 L495 120Z" fill="#f2a33a" stroke="#a66" stroke-width="2"/></g>
+ <g id="pouch"><path d="M497 120 Q560 170 630 127 L497 120Z" fill="#f7c66b" stroke="#a66" stroke-width="2"/></g>
+ <g id="legs" stroke="#e98b2a" stroke-width="7" fill="none"><polyline points="360,300 370,380 380,440"/><polyline points="390,300 400,380 392,452"/><path d="M370,440 l25,0"/><path d="M382,452 l25,0"/></g>
+ <path d="M285 250 l-40 -10 l40 25z" fill="#ddd" stroke="#555"/></g>
+</svg>
+<script>
+const ids=["bicycle","front-wheel","back-wheel","pelican","beak","pouch","wing","legs"];
+window.__rig=()=>{const o={};for(const i of ids){const b=document.getElementById(i).getBBox();o[i]={x:b.x,y:b.y,w:b.width,h:b.height}}o.elements=document.querySelectorAll('#s circle,#s ellipse,#s path,#s line,#s polyline,#s rect,#s polygon').length;return o};
+</script></body></html>
