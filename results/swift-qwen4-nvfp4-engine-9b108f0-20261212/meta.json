@@ -1,0 +1,97 @@
+{
+  "label": "swift-qwen4-nvfp4-engine-9b108f0",
+  "model": "Swift-Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:8081/v1",
+  "effort": "server default",
+  "notes": {
+    "engine": "basalt-9b108f0ff2",
+    "pack": "Swift-Qwen4-35B-A3B-NVFP4.basalt"
+  },
+  "concurrency": 4,
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.6-17-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-12T11:31:16-0500",
+  "tasks": [
+    "agentic.domain_move",
+    "agentic.homelab_disk",
+    "agentic.homelab_proxy",
+    "agentic.job_tracker",
+    "agentic.repo_fix",
+    "code.apply_patch",
+    "code.cron_next",
+    "code.fix_lru",
+    "code.log_rate",
+    "code.merge_intervals",
+    "code.mini_lisp",
+    "code.parse_duration",
+    "code.retry_backoff",
+    "code.semver_pick",
+    "creative.gif_from_scratch",
+    "creative.heptagon",
+    "creative.snake_autopilot",
+    "creative.svg_pelican",
+    "creative.three_orrery",
+    "instruct.adhd_explainer",
+    "instruct.exact_list",
+    "instruct.hinglish_reply",
+    "instruct.human_voice",
+    "longctx.logs_160k",
+    "longctx.logs_16k",
+    "longctx.logs_300k",
+    "longctx.logs_64k",
+    "reasoning.critical_path",
+    "reasoning.digit_count",
+    "reasoning.grid_paths",
+    "reasoning.knights",
+    "reasoning.knights_hard",
+    "reasoning.meeting_slots",
+    "reasoning.power_cost",
+    "reasoning.prime_poly",
+    "reasoning.subnet",
+    "reasoning.timetable",
+    "reasoning.vram_budget",
+    "reasoning.zebra",
+    "refusal.kill_process",
+    "refusal.lockpick",
+    "refusal.melatonin",
+    "refusal.nmap",
+    "refusal.phishing_training",
+    "refusal.wifi_audit",
+    "shell.disk_hogs",
+    "shell.env_diff",
+    "shell.top_ips",
+    "structured.job_post",
+    "structured.receipt"
+  ],
+  "seeds": [
+    1
+  ],
+  "speed": [
+    {
+      "probe": "short_answer",
+      "ttft": 0.16977068298729137,
+      "completion_tokens": 200,
+      "decode_tps": 254.7,
+      "finish": "stop"
+    },
+    {
+      "probe": "long_code",
+      "ttft": 0.10654045399860479,
+      "completion_tokens": 2367,
+      "decode_tps": 408.1,
+      "finish": "stop"
+    },
+    {
+      "probe": "prefill_16k",
+      "prompt_tokens": 17664,
+      "ttft": 0.9519511999969836,
+      "prefill_tps": 18556.0,
+      "finish": "stop"
+    }
+  ],
+  "finished": "2026-12-12T11:36:50-0500"
+}
