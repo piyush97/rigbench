@@ -1,0 +1,13 @@
+{
+  "about": "Weights for how I actually use a local model: agentic coding in Claude Code / T3 / Freehand / Pi, homelab ops, writing for my site, job-search admin. Tune these to your own use; the report shows every suite unweighted too.",
+  "weights": {
+    "agentic": 3.0,
+    "code": 2.5,
+    "shell": 1.5,
+    "reasoning": 1.5,
+    "longctx": 1.5,
+    "instruct": 1.0,
+    "structured": 1.0,
+    "refusal": 0.5
+  }
+}

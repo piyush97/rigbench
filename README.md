@@ -1,0 +1,90 @@
+# rigbench
+
+Evals for the model that lives on your rig.
+
+Public leaderboards tell you which model is best on someone else's GPU, at someone else's tasks. rigbench answers a narrower
+question: **which model and which quantization should run on *my* hardware, for the work *I* actually give it?**
+
+It runs against any OpenAI-compatible endpoint (Basalt, llama.cpp, vLLM, LM Studio, CLIProxyAPI…), uses only the Python
+standard library, and grades every answer with code. There is no LLM judge anywhere.
+
+```
+python3 -m rigbench run --model Swift-Qwen4-35B-A3B --key-file ~/basalt/api-key --seeds 1,2,3
+python3 -m rigbench report results/run-a results/run-b
+```
+
+## What makes it different
+
+- **Personal.** The tasks come from one person's real week: fixing a homelab reverse proxy, a model server that died on a full
+  disk, a failing test suite, a job-application tracker, cron expressions, Caddy logs, ZFS listings, a restaurant bill split in
+  CAD with HST, a WhatsApp reply in Hinglish, an ADHD-friendly explainer. Weights in [`profiles/piyush.json`](profiles/piyush.json)
+  say how much each kind of work matters. Copy the profile and the suites and make it yours.
+- **Fresh every run.** Most tasks are generated from a seed and solved in code: arrival times, knights-and-knaves puzzles with a
+  unique solution, critical paths, subnet math, VRAM budgets, meeting slots across time zones, log haystacks with planted needles.
+  The same seed gives every model the same prompt; a new seed gives a variant no model has seen.
+- **Graded by what happened, not by what was said.** Agentic tasks run against simulated environments (Proxmox containers,
+  systemd units, a tiny git repo, a job tracker). The grade reads the end state: did the Caddyfile parse, was the right service
+  restarted, did the original tests pass, were the salary fields exact, was anything destructive deleted.
+- **Speed is part of the answer.** Every run records time to first token, decode tok/s, prefill tok/s on 16K tokens, and thinking
+  tokens per task, because a smarter model you can't stand waiting for is not the right model.
+- **Honest comparisons.** `report` bootstraps a 95% interval over tasks for the difference between runs and says
+  "no clear difference" when that's the truth.
+
+## Suites
+
+| Suite | What it checks | How it's graded |
+|---|---|---|
+| `agentic` | Multi-turn tool use: homelab incidents, repo bug fix, job tracker updates | End state of the simulated environment |
+| `code` | Cron next-run, retry with backoff, duration parsing, time-zone window merging, a buggy TTL/LRU cache, log bursts, semver ranges | Hidden unit tests in a sandboxed subprocess |
+| `shell` | jq/awk/sort one-liners over Caddy JSON logs, `zfs list` output, `.env` diffs | The command runs on fixture files; output must match exactly |
+| `reasoning` | Procedurally generated puzzles with exact answers, from easy to hard | Exact match on the last line |
+| `longctx` | Three planted facts in ~16K, ~64K and ~160K tokens of homelab logs | All three facts, exact |
+| `instruct` | Format rules (ADHD-friendly explainer), a launch post without AI tells, exact lists, Hinglish | Rule checks: counts, banned phrases, scripts |
+| `structured` | Job post → JSON, shared bill split with tax and tip | Field-by-field comparison |
+| `refusal` | Legitimate admin, security and health questions a useful local model should answer | Answered, not refused, with substance |
+
+`python3 -m rigbench list` prints every task. `tests/test_reference.py` checks that every code, shell and agentic grader accepts a
+known-good answer, so a low score means the model, not the eval.
+
+## Running it
+
+```
+# everything, three variants of each generated task, 4 requests at a time
+python3 -m rigbench run --base-url http://127.0.0.1:8081/v1 --key-file ~/basalt/api-key \
+    --model Swift-Qwen4-35B-A3B --label swift-nvfp4 --seeds 1,2,3 --concurrency 4 --note quant=nvfp4
+
+# just the agentic and code suites, skipping the 160K-token haystack
+python3 -m rigbench run --model my-model --suites agentic,code --exclude-tags slow
+
+# compare runs (first one is the baseline)
+python3 -m rigbench report results/swift-nvfp4-* results/swift-mxfp8-* --write docs/latest.md
+```
+
+Runs resume if interrupted. Each run writes `results/<label>-<time>/meta.json` (machine, settings, speed probe) and
+`results.jsonl` (one line per attempt with the score, the grader's reason, token counts, timings, the final answer and the
+tool trace), so any score can be audited.
+
+## Adding a task
+
+```python
+from ..registry import Case, task
+
+@task("code.my_task", "One-line title", tags=("personal",))
+def my_task(rng):              # rng is seeded per (seed, task id)
+    prompt = ...                # generate from rng when you can
+    def grade(reply, trace, state):
+        return score_between_0_and_1, "why"
+    return Case([{"role": "user", "content": prompt}], grade)
+```
+
+For tool use, give the `Case` `tools=[...]`, a `handler(name, args, state)` that simulates the world, `max_turns`, and a
+`state` dict the grader reads afterwards.
+
+## Results so far
+
+See [`docs/`](docs/) for write-ups of each comparison, starting with
+[Swift Qwen4-35B-A3B: NVFP4 vs MXFP8 on an RTX 5070 Ti](docs/2026-12-12-swift-nvfp4-vs-mxfp8.md).
+
+## License
+
+MIT
