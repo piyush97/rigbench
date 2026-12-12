@@ -12,7 +12,8 @@ FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+-]*)[^\n]*\n(.*?)```", re.S)
 
 
 def last_line(text: str) -> str:
-    lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
+    """The last line with content, skipping code fences and bare markdown."""
+    lines = [l.strip() for l in text.strip().splitlines() if l.strip() and not re.fullmatch(r"`{3,}\w*|[*_#>\-\s]+", l.strip())]
     return lines[-1] if lines else ""
 
 
@@ -21,13 +22,17 @@ def clean(s: str) -> str:
 
 
 def final_answer(text: str) -> str:
-    """The answer the task asked for on the last line, also accepting 'Answer: X' and \\boxed{X}."""
+    """The answer on the last line (as the tasks ask), also accepting 'Answer: X'; a \\boxed{X} only when the last line is empty."""
+    ll = last_line(text)
+    boxed = re.findall(r"\\boxed\{([^{}]*)\}", ll)
+    if boxed:
+        return clean(boxed[-1])
+    ll = clean(ll)
+    ll = re.sub(r"^(\*\*)?(final\s+)?answer\s*[:=-]\s*", "", ll, flags=re.I).strip()
+    if ll:
+        return ll
     m = re.findall(r"\\boxed\{([^{}]*)\}", text)
-    if m:
-        return clean(m[-1])
-    ll = clean(last_line(text))
-    ll = re.sub(r"^(final\s+)?answer\s*[:=-]\s*", "", ll, flags=re.I)
-    return ll.strip()
+    return clean(m[-1]) if m else ""
 
 
 def numbers_in(s: str) -> list[str]:

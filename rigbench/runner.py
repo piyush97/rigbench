@@ -52,7 +52,7 @@ def run_case(client: Client, t: Task, seed: int) -> dict:
         "prompt_tokens": sum((x.usage or {}).get("prompt_tokens", 0) for x in replies),
         "ttft": replies[0].ttft if replies else None, "elapsed": round(sum(x.elapsed for x in replies), 2),
         "decode_tps": round(comp / gen, 1) if gen > 0.5 else None,
-        "answer": final.content[-1500:], "trace": trace,
+        "answer": final.content[-6000:], "trace": trace,
     }
 
 
@@ -67,13 +67,16 @@ def speed_probe(client: Client) -> list[dict]:
     """Sequential, single-request numbers: time to first token and decode speed with thinking off."""
     out = []
     c = Client(client.url.rsplit("/chat/completions", 1)[0], client.key, client.model, {**client.extra, "reasoning_effort": "none"})
+    c.chat([{"role": "user", "content": "Reply with: ok"}], 16)  # warm-up: servers that swap models load this one first
+    nonce = f"[run {time.time_ns()}] "                            # a fresh prefix so no prompt cache can answer for the model
     for name, prompt, mt in SPEED_PROMPTS:
+        prompt = nonce + prompt
         r = c.chat([{"role": "user", "content": prompt}], mt)
         toks = (r.usage or {}).get("completion_tokens", 0)
         out.append({"probe": name, "ttft": r.ttft, "completion_tokens": toks,
                     "decode_tps": round(toks / r.gen_time, 1) if r.gen_time > 0.2 else None, "finish": r.finish_reason})
     filler = ("The quick brown fox jumps over the lazy dog while the server logs scroll by. " * 1100)
-    r = c.chat([{"role": "user", "content": filler + "\n\nHow many times does the word 'fox' appear above? Just guess a number."}], 20)
+    r = c.chat([{"role": "user", "content": nonce + filler + "\n\nHow many times does the word 'fox' appear above? Just guess a number."}], 20)
     pt = (r.usage or {}).get("prompt_tokens", 0)
     out.append({"probe": "prefill_16k", "prompt_tokens": pt, "ttft": r.ttft,
                 "prefill_tps": round(pt / r.ttft, 0) if r.ttft else None, "finish": r.finish_reason})
@@ -99,6 +102,9 @@ def run(client: Client, tasks: list[Task], seeds: list[int], out_dir: str, concu
     os.makedirs(out_dir, exist_ok=True)
     meta = {**meta, "machine": machine_info(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "tasks": [t.id for t in tasks],
             "seeds": seeds}
+    old = os.path.join(out_dir, "meta.json")
+    if not speed and os.path.exists(old):  # resuming: keep the speed numbers measured the first time
+        meta["speed"] = json.load(open(old)).get("speed", [])
     if speed:
         print("speed probe ...", flush=True)
         meta["speed"] = speed_probe(client)

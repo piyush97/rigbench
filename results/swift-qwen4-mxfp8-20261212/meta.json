@@ -1,0 +1,47 @@
+{
+  "label": "swift-qwen4-mxfp8",
+  "model": "Swift-Qwen4-35B-A3B-MXFP8",
+  "base_url": "http://127.0.0.1:8081/v1",
+  "effort": "server default",
+  "notes": {},
+  "concurrency": 4,
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.6-17-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-12T10:22:32-0500",
+  "tasks": [
+    "code.parse_duration"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "speed": [
+    {
+      "probe": "short_answer",
+      "ttft": 0.5686716479831375,
+      "completion_tokens": 210,
+      "decode_tps": 128.5,
+      "finish": "stop"
+    },
+    {
+      "probe": "long_code",
+      "ttft": 0.37245305700344034,
+      "completion_tokens": 1685,
+      "decode_tps": 138.6,
+      "finish": "stop"
+    },
+    {
+      "probe": "prefill_16k",
+      "prompt_tokens": 17664,
+      "ttft": 1.4897670020000078,
+      "prefill_tps": 11857.0,
+      "finish": "length"
+    }
+  ],
+  "finished": "2026-12-12T10:23:55-0500"
+}

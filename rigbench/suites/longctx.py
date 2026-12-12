@@ -1,6 +1,8 @@
 """Long-context recall over synthetic homelab logs: find the planted facts and reason across them."""
 from __future__ import annotations
 
+import re
+
 from ..grading import final_answer
 from ..registry import Case, task
 
@@ -38,10 +40,12 @@ def make(rng, n_lines):
          "varnikas-macbook. Put only `TOKEN,PORT,IP` on the last line.")
 
     def grade(r, trace, st):
-        parts = [x.strip() for x in final_answer(r.content).split(",")]
+        # Recall is what this measures: each planted value must appear in the reply's final answer line,
+        # or, if the model added a note after it, in the last three lines.
+        tail = "\n".join(r.content.strip().splitlines()[-3:])
         want = [code, str(port), ip]
-        hits = sum(1 for a, b in zip(parts, want) if a == b)
-        return hits / 3, f"got={parts[:3]} want={want}"
+        hits = sum(1 for w in want if re.search(r"(?<![\d.])" + re.escape(w) + r"(?![\d])", tail))
+        return hits / 3, f"found {hits}/3 of {want} in: {final_answer(r.content)[:60]!r}"
     return Case([{"role": "user", "content": q}], grade, max_tokens=16000, timeout=3600)
 
 

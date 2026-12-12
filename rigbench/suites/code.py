@@ -78,7 +78,8 @@ assert s3 == []
 def parse_duration(rng):
     return simple(
         "Write `parse_duration(s: str) -> int` returning seconds. Accept combinations of `<int><unit>` with units "
-        "w, d, h, m, s (e.g. `1h30m`, `2d`, `90s`, `1w2d3h4m5s`), optional spaces between parts, and a bare integer meaning seconds. "
+        "w, d, h, m, s (e.g. `1h30m`, `2d`, `90s`, `1w2d3h4m5s`), optional spaces between parts, and a bare integer meaning seconds "
+        "(only when the whole string is that integer; every part of a combination needs a unit). "
         "Units must appear at most once and in descending order (w,d,h,m,s). Raise ValueError for anything else, including empty strings, "
         "negative numbers, unknown units, repeated or out-of-order units.",
         """
