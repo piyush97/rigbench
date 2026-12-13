@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark"; } catch {}
+</script>
+<title>rigbench results</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23191919'/%3E%3Cpath d='M4 11V8M8 11V5M12 11V7' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="wordmark">rigbench</span>
+    <span class="machine" id="machine"></span>
+  </div>
+  <div class="top-actions">
+    <label class="switch-label" title="Use your own verdicts instead of the grader's where you disagreed">
+      <input type="checkbox" id="apply-verdicts" switch>
+      <span>Apply my verdicts <span class="count" id="verdict-count"></span></span>
+    </label>
+    <button type="button" class="quiet" id="export-verdicts">Export verdicts</button>
+    <button type="button" class="quiet" id="import-verdicts">Import</button>
+    <input type="file" id="import-file" accept="application/json" hidden>
+    <button type="button" class="icon theme" id="theme" aria-label="Toggle colour scheme">
+      <svg class="sun" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <svg class="moon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="runs" aria-labelledby="runs-title">
+    <div class="runs-head">
+      <h2 id="runs-title">Runs</h2>
+      <p class="hint">Tick up to 6. The baseline is what every other run is compared against.</p>
+    </div>
+    <div id="run-list" class="run-list"></div>
+  </aside>
+
+  <main id="main">
+    <p class="empty" id="empty" hidden>Pick at least one run on the left.</p>
+
+    <section id="verdict" aria-labelledby="verdict-title">
+      <div class="section-head">
+        <h2 id="verdict-title">Is it better?</h2>
+        <p class="sub" id="verdict-sub"></p>
+      </div>
+      <div id="forest"></div>
+    </section>
+
+    <section aria-labelledby="summary-title">
+      <div class="section-head">
+        <h2 id="summary-title">Scores by suite</h2>
+        <p class="sub">Mean score per suite. The weighted score uses the <span id="profile-name"></span> profile weights shown in brackets.</p>
+      </div>
+      <div class="table-wrap" role="region" aria-labelledby="summary-title" tabindex="0">
+        <table class="grid" id="summary"></table>
+      </div>
+    </section>
+
+    <section aria-labelledby="speed-title">
+      <div class="section-head">
+        <h2 id="speed-title">Speed</h2>
+        <p class="sub">Single-request probes from each run's start, plus medians over every attempt. Higher is faster except where noted.</p>
+      </div>
+      <div class="table-wrap" role="region" aria-labelledby="speed-title" tabindex="0">
+        <table class="grid" id="speed"></table>
+      </div>
+    </section>
+
+    <section aria-labelledby="tasks-title">
+      <div class="section-head">
+        <h2 id="tasks-title">Tasks</h2>
+        <p class="sub">Mean over seeds. Open a cell to read the prompt, the answer and the grader's reason, and to record your own verdict.</p>
+      </div>
+      <form class="filters" id="filters" role="search" onsubmit="return false">
+        <label class="field grow">
+          <span>Search</span>
+          <input type="search" id="f-search" placeholder="task id, title or grader detail" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Suite</span>
+          <select id="f-suite"><option value="">All suites</option></select>
+        </label>
+        <fieldset class="seg">
+          <legend>Show</legend>
+          <label><input type="radio" name="f-show" value="all" checked> All</label>
+          <label><input type="radio" name="f-show" value="diff"> Disagreements</label>
+          <label><input type="radio" name="f-show" value="fail"> Not perfect</label>
+        </fieldset>
+        <fieldset class="seg">
+          <legend>Cells</legend>
+          <label><input type="radio" name="f-mode" value="score" checked> Score</label>
+          <label><input type="radio" name="f-mode" value="delta"> Δ vs baseline</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="f-hard"> Only #hard</label>
+      </form>
+      <div class="legend" id="heat-legend" aria-hidden="true"></div>
+      <div class="table-wrap tall" role="region" aria-labelledby="tasks-title" tabindex="0">
+        <table class="grid heat" id="tasks"></table>
+      </div>
+      <p class="foot" id="tasks-foot"></p>
+    </section>
+  </main>
+</div>
+
+<div class="sr-only" role="status" id="status"></div>
+
+<dialog id="attempt" closedby="any" aria-labelledby="attempt-title">
+  <div class="dlg-head">
+    <div>
+      <p class="eyebrow" id="attempt-run"></p>
+      <h1 id="attempt-title"></h1>
+      <p class="mono muted" id="attempt-id"></p>
+    </div>
+    <form method="dialog"><button class="icon" aria-label="Close" autofocus>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button></form>
+  </div>
+  <div class="seed-tabs" id="seed-tabs" role="tablist" aria-label="Seed"></div>
+  <div id="attempt-body" class="dlg-body"></div>
+</dialog>
+</body>
+</html>
