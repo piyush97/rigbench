@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Spinning Heptagon — 20 Balls</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e0e14;display:grid;place-items:center;overflow:hidden}
+  canvas{background:#16161f;box-shadow:0 0 40px #000}
+</style>
+</head>
+<body>
+<canvas id="c" width="900" height="720"></canvas>
+<script>
+"use strict";
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+// ----- geometry / constants (canvas pixels) -----
+const W = cv.width, H = cv.height;
+const cx = W / 2, cy = H / 2;
+const R = 300;                    // heptagon circumradius
+const NV = 7;                     // heptagon sides
+const NB = 20;                    // balls
+const BR = 16;                    // ball radius (all equal)
+const OMEGA = 2 * Math.PI / 5;    // clockwise: 1 turn per 5 s (y-down => +angle is clockwise)
+const G = 1500;                   // gravity px/s^2
+const WALL_E = 0.72;              // wall restitution
+const BALL_E = 0.85;              // ball-ball restitution
+
+// ----- balls -----
+const balls = [];
+for (let i = 0; i < NB; i++) {
+  const a = Math.random() * 2 * Math.PI;
+  const d = Math.random() * 10;
+  balls.push({
+    x: cx + Math.cos(a) * d,
+    y: cy + Math.sin(a) * d,
+    vx: (Math.random() - 0.5) * 140,
+    vy: (Math.random() - 0.5) * 80,
+    r: BR,
+    spin: (Math.random() - 0.5) * 8,
+    ang: Math.random() * 2 * Math.PI,
+    color: `hsl(${i * (360 / NB)}, 85%, 55%)`,
+    num: i + 1
+  });
+}
+
+let angle = 0; // unwrapped, keeps counting past 2π
+
+function heptVerts(a) {
+  const v = [];
+  for (let k = 0; k < NV; k++) {
+    const t = a + k * 2 * Math.PI / NV;
+    v.push([cx + R * Math.cos(t), cy + R * Math.sin(t)]);
+  }
+  return v;
+}
+
+// ----- physics step (fixed dt) -----
+function step(dt) {
+  angle += OMEGA * dt;
+  const V = heptVerts(angle);
+
+  // integrate
+  for (const b of balls) {
+    b.vy += G * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.ang += b.spin * dt;
+    b.spin *= (1 - 0.15 * dt); // mild spin air friction
+  }
+
+  // walls (2 relaxation passes so corners never leak)
+  for (let it = 0; it < 2; it++) {
+    for (let e = 0; e < NV; e++) {
+      const A = V[e], B = V[(e + 1) % NV];
+      // inward normal (regular polygon: centre minus edge midpoint)
+      let nx = cx - (A[0] + B[0]) / 2, ny = cy - (A[1] + B[1]) / 2;
+      const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
+      const tx = -ny, ty = nx;
+      for (const b of balls) {
+        const d = (b.x - A[0]) * nx + (b.y - A[1]) * ny;
+        if (d < b.r) {
+          // positional correction: never leave
+          b.x += nx * (b.r - d);
+          b.y += ny * (b.r - d);
+          // wall point velocity at contact (rotation about centre)
+          const qx = b.x - nx * b.r, qy = b.y - ny * b.r;
+          const wvx = -OMEGA * (qy - cy), wvy = OMEGA * (qx - cx);
+          let rvx = b.vx - wvx, rvy = b.vy - wvy;
+          const vn = rvx * nx + rvy * ny;
+          if (vn < 0) {
+            const vt = rvx * tx + rvy * ty;
+            const surf = vt - b.spin * b.r;      // surface slip speed
+            const jn = -(1 + WALL_E) * vn;       // normal impulse (per mass)
+            rvx += nx * jn; rvy += ny * jn;
+            const jt = Math.max(-0.35 * jn, Math.min(0.35 * jn, -surf * 0.25)); // Coulomb-ish friction
+            rvx += tx * jt; rvy += ty * jt;
+            b.spin += -2 * jt / b.r;             // friction torque spins the ball
+            b.vx = rvx + wvx; b.vy = rvy + wvy;
+          }
+        }
+      }
+    }
+  }
+
+  // ball-ball collisions
+  for (let i = 0; i < NB; i++) {
+    for (let j = i + 1; j < NB; j++) {
+      const a = balls[i], b = balls[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const min = a.r + b.r, d2 = dx * dx + dy * dy;
+      if (d2 < min * min && d2 > 1e-9) {
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, pen = min - d;
+        a.x -= nx * pen / 2; a.y -= ny * pen / 2;
+        b.x += nx * pen / 2; b.y += ny * pen / 2;
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+        const vn = rvx * nx + rvy * ny;
+        if (vn < 0) {
+          const jn = -(1 + BALL_E) * vn / 2;
+          a.vx -= nx * jn; a.vy -= ny * jn;
+          b.vx += nx * jn; b.vy += ny * jn;
+          const tx = -ny, ty = nx;
+          const vt = rvx * tx + rvy * ty;
+          const surf = -vt + (a.spin + b.spin) * a.r;
+          const jt = Math.max(-0.3 * Math.abs(jn), Math.min(0.3 * Math.abs(jn), -surf * 0.12));
+          a.vx += tx * jt; a.vy += ty * jt;
+          b.vx -= tx * jt; b.vy -= ty * jt;
+          a.spin += -2 * jt / a.r;
+          b.spin += -2 * jt / b.r;
+        }
+      }
+    }
+  }
+}
+
+// ----- rendering -----
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const V = heptVerts(angle);
+  ctx.beginPath();
+  ctx.moveTo(V[0][0], V[0][1]);
+  for (let k = 1; k < NV; k++) ctx.lineTo(V[k][0], V[k][1]);
+  ctx.closePath();
+  ctx.strokeStyle = '#7fb4ff';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#7fb4ff';
+  for (const v of V) { ctx.beginPath(); ctx.arc(v[0], v[1], 4, 0, 7); ctx.fill(); }
+
+  for (const b of balls) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, 2 * Math.PI);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.ang);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.num, 0, 1);
+    ctx.restore();
+  }
+}
+
+// ----- main loop (fixed-timestep physics) -----
+let prev = performance.now(), acc = 0;
+const DT = 1 / 240;
+function frame(now) {
+  acc += Math.min(0.05, (now - prev) / 1000);
+  prev = now;
+  while (acc >= DT) { step(DT); acc -= DT; }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ----- test hook -----
+window.__rig = () => ({
+  cx, cy, R, angle,
+  balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+});
+</script>
+</body>
+</html>

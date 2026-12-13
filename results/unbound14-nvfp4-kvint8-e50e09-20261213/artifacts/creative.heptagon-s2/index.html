@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Heptagon Ball Pit</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#0d0f1a;overflow:hidden}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W = 0, H = 0, R = 0;
+function resize(){
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  R = Math.min(W, H) * 0.42;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ---------------- constants ----------------
+const SIDES = 7;
+const NBALLS = 16;
+const OMEGA = (2 * Math.PI) / 4;      // clockwise once per 4 s (angle grows in canvas coords)
+const GRAV = 1500;                    // px/s^2
+const WALL_E = 0.72;                  // wall restitution
+const BALL_E = 0.88;                  // ball-ball restitution
+const WALL_FRICTION = 0.12;           // tangential energy loss on walls
+const BALL_FRICTION = 0.04;
+
+function ballRadius(){ return Math.max(11, R * 0.068); }
+
+// ---------------- state ----------------
+let angle = 0;                        // unwrapped, keeps counting past 2π
+
+const balls = [];
+{
+  const rr = ballRadius();
+  for (let i = 0; i < NBALLS; i++){
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * rr * 0.6;
+    balls.push({
+      x: W / 2 + Math.cos(a) * d,
+      y: H / 2 + Math.sin(a) * d,
+      vx: (Math.random() - 0.5) * 220,
+      vy: (Math.random() - 0.5) * 220 - 60,
+      r: rr,
+      rot: Math.random() * Math.PI * 2,
+      om: (Math.random() - 0.5) * 8,
+      color: 'hsl(' + Math.round(i * 360 / NBALLS) + ',82%,55%)',
+      num: i + 1
+    });
+  }
+}
+
+// ---------------- geometry helpers ----------------
+function vertices(cx, cy){
+  const v = [];
+  for (let i = 0; i < SIDES; i++){
+    const a = angle + i * 2 * Math.PI / SIDES;
+    v.push({ x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) });
+  }
+  return v;
+}
+
+function closestOnSegment(px, py, ax, ay, bx, by){
+  const abx = bx - ax, aby = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / (abx * abx + aby * aby)));
+  return { x: ax + abx * t, y: ay + aby * t };
+}
+
+// ---------------- physics ----------------
+function step(dt){
+  const cx = W / 2, cy = H / 2;
+  const verts = vertices(cx, cy);
+
+  for (const b of balls){
+    b.vy += GRAV * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.rot += b.om * dt;
+  }
+
+  // ball-ball collisions
+  for (let i = 0; i < NBALLS; i++){
+    for (let j = i + 1; j < NBALLS; j++){
+      const a = balls[i], b = balls[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d2 = dx * dx + dy * dy;
+      const min = a.r + b.r;
+      if (d2 >= min * min || d2 === 0) continue;
+      const d = Math.sqrt(d2);
+      const nx = dx / d, ny = dy / d;
+      const pen = min - d;
+      a.x -= nx * pen * 0.5; a.y -= ny * pen * 0.5;
+      b.x += nx * pen * 0.5; b.y += ny * pen * 0.5;
+      const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0){
+        const jn = -(1 + BALL_E) * vn * 0.5;
+        a.vx -= jn * nx; a.vy -= jn * ny;
+        b.vx += jn * nx; b.vy += jn * ny;
+        // tangential friction + spin exchange
+        const tx = ny, ty = -nx;
+        const vt = rvx * tx + rvy * ty;
+        const slip = vt + (a.om + b.om) * a.r * 0.5;
+        let jt = -slip / 6;
+        const maxT = BALL_FRICTION * Math.abs(jn);
+        if (jt > maxT) jt = maxT; else if (jt < -maxT) jt = -maxT;
+        a.vx -= jt * tx; a.vy -= jt * ty;
+        b.vx += jt * tx; b.vy += jt * ty;
+        a.om -= jt * 2 / a.r;
+        b.om -= jt * 2 / b.r;
+      }
+    }
+  }
+
+  // wall collisions (rotating walls, wall velocity matters)
+  for (const b of balls){
+    for (let e = 0; e < SIDES; e++){
+      const A = verts[e], B = verts[(e + 1) % SIDES];
+      const q = closestOnSegment(b.x, b.y, A.x, A.y, B.x, B.y);
+      let dx = b.x - q.x, dy = b.y - q.y;
+      let dist = Math.sqrt(dx * dx + dy * dy);
+      let nx, ny;
+      if (dist > 1e-9){ nx = dx / dist; ny = dy / dist; }
+      else {
+        const ex = B.x - A.x, ey = B.y - A.y;
+        const el = Math.hypot(ex, ey);
+        nx = ey / el; ny = -ex / el;
+        if (nx * (cx - q.x) + ny * (cy - q.y) < 0){ nx = -nx; ny = -ny; }
+        dist = 0;
+      }
+      // keep normal pointing inward (toward centre)
+      if (nx * (cx - q.x) + ny * (cy - q.y) < 0){ nx = -nx; ny = -ny; }
+      if (dist >= b.r) continue;
+
+      b.x += nx * (b.r - dist);
+      b.y += ny * (b.r - dist);
+
+      // wall point velocity from rotation
+      const wvx = -OMEGA * (q.y - cy);
+      const wvy =  OMEGA * (q.x - cx);
+
+      const rvx = b.vx - wvx, rvy = b.vy - wvy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0){
+        const tx = ny, ty = -nx;
+        let vt = rvx * tx + rvy * ty;
+        // normal impulse (restitution)
+        const jn = -(1 + WALL_E) * vn;
+        // friction impulse to reduce slip (slip = vt + om*r), split translation/rotation
+        const slip = vt + b.om * b.r;
+        let jt = -slip / 3;
+        const maxT = WALL_FRICTION * Math.abs(jn);
+        if (jt > maxT) jt = maxT; else if (jt < -maxT) jt = -maxT;
+        b.vx += jn * nx + jt * tx;
+        b.vy += jn * ny + jt * ty;
+        b.om += 2 * jt / b.r;
+        // a little extra tangential energy loss (friction)
+        b.vx -= vt * WALL_FRICTION * tx;
+        b.vy -= vt * WALL_FRICTION * ty;
+      }
+    }
+  }
+
+  // safety: never let a ball leave the heptagon
+  for (const b of balls){
+    for (let e = 0; e < SIDES; e++){
+      const A = verts[e], B = verts[(e + 1) % SIDES];
+      const q = closestOnSegment(b.x, b.y, A.x, A.y, B.x, B.y);
+      let dx = b.x - q.x, dy = b.y - q.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < b.r){
+        let nx, ny;
+        if (dist > 1e-9){ nx = dx / dist; ny = dy / dist; }
+        else {
+          const ex = B.x - A.x, ey = B.y - A.y, el = Math.hypot(ex, ey);
+          nx = ey / el; ny = -ex / el;
+          if (nx * (cx - q.x) + ny * (cy - q.y) < 0){ nx = -nx; ny = -ny; }
+        }
+        if (nx * (cx - q.x) + ny * (cy - q.y) < 0){ nx = -nx; ny = -ny; }
+        b.x += nx * (b.r - dist);
+        b.y += ny * (b.r - dist);
+      }
+    }
+  }
+
+  angle += OMEGA * dt; // unwrapped
+}
+
+// ---------------- rendering ----------------
+function draw(){
+  const cx = W / 2, cy = H / 2;
+  ctx.fillStyle = '#0d0f1a';
+  ctx.fillRect(0, 0, W, H);
+
+  const verts = vertices(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(verts[0].x, verts[0].y);
+  for (let i = 1; i < SIDES; i++) ctx.lineTo(verts[i].x, verts[i].y);
+  ctx.closePath();
+  ctx.strokeStyle = '#7fd4ff';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(127,212,255,0.05)';
+  ctx.fill();
+
+  for (const b of balls){
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    const g = ctx.createRadialGradient(-b.r * 0.35, -b.r * 0.35, b.r * 0.15, 0, 0, b.r);
+    g.addColorStop(0, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.25, b.color);
+    g.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold ' + Math.round(b.r * 0.95) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(b.num), 0, b.r * 0.06);
+    ctx.restore();
+  }
+}
+
+// ---------------- loop ----------------
+let last = performance.now();
+function frame(now){
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 1 / 30) dt = 1 / 30;
+  const SUB = 6;
+  for (let s = 0; s < SUB; s++) step(dt / SUB);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------------- test hook ----------------
+window.__rig = () => ({
+  cx: W / 2,
+  cy: H / 2,
+  R: R,
+  angle: angle,
+  balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+});
+</script>
+</body>
+</html>
