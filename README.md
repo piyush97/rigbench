@@ -88,8 +88,13 @@ For tool use, give the `Case` `tools=[...]`, a `handler(name, args, state)` that
 
 ## Results so far
 
-See [`docs/`](docs/) for write-ups of each comparison, starting with
-[Swift Qwen4-35B-A3B: NVFP4 vs MXFP8 on an RTX 5070 Ti](docs/2026-12-12-swift-nvfp4-vs-mxfp8.md).
+Write-ups of each comparison live in [`docs/`](docs/). All runs are on an RTX 5070 Ti 16 GB with Basalt.
+
+| Date | Question | Answer |
+|---|---|---|
+| 2026-12-12 | [Swift Qwen4-35B-A3B: NVFP4 vs MXFP8](docs/2026-12-12-swift-nvfp4-vs-mxfp8.md) | Keep NVFP4: same scores, 2-3x faster |
+| 2026-12-13 | [KV cache int8 vs nvfp4, and a 64K thinking budget](docs/2026-12-13-kv-int8-vs-nvfp4.md) | Keep `kv int8` (+1.9 pts, not significant, ~5% slower); a bigger thinking budget doesn't help |
+| 2026-12-13 | [Swift vs Qwen4 Unbound 1.4](docs/2026-12-13-swift-vs-unbound.md) | A tie (+0.5 pts for Unbound); Swift is stronger on hard code, Unbound on agentic tasks and speed |
 
 ## License
 
