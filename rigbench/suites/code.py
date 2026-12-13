@@ -1,11 +1,75 @@
 """Write or fix Python and pass hidden tests. Tasks lean on the work this rig does: configs, logs, schedules, retries."""
 from __future__ import annotations
 
-from ..grading import code_block, run_python
+import os
+import subprocess
+import sys
+import tempfile
+
+from ..grading import code_block, json_object
 from ..registry import Case, task
 
 ASK = ("\n\nReply with one ```python code block containing the complete implementation (standard library only, "
        "no example usage, no input()).")
+
+# Runs the model's code, then each top-level hidden test statement in its own try/except.
+_PARTIAL_HARNESS = '''
+import ast, sys
+_src, _ns = sys.argv[1], {}
+try:
+    exec(open(_src).read(), _ns)          # the code under test must import cleanly
+except BaseException as _e:
+    print("RIGBENCH_IMPORT_FAIL")
+    print(f"{type(_e).__name__}: {_e}"[:300])
+    sys.exit(0)
+_tests = sys.argv[2]
+try:
+    _stmts = ast.parse(_tests).body
+except SyntaxError as _e:
+    print("RIGBENCH_TESTS_BAD 0/1")
+    print(_e.msg)
+    sys.exit(0)
+_passed = 0
+for _i, _st in enumerate(_stmts, 1):
+    try:
+        exec(compile(ast.Module([_st], []), "<test>", "exec"), _ns)
+        _passed += 1
+    except BaseException as _e:
+        print(f"FAIL test#{_i}: {type(_e).__name__}: {_e}"[:200])
+print(f"RIGBENCH_TESTS {_passed}/{len(_stmts)}")
+'''
+
+
+def run_python_partial(code: str, tests: str, timeout: float = 20) -> tuple[float, str]:
+    """Score passed/total over top-level test statements, one subprocess for all of them."""
+    with tempfile.TemporaryDirectory(prefix="rigbench-partial-") as d:
+        src = os.path.join(d, "code.py")
+        with open(src, "w") as f:
+            f.write(code)
+        harness = os.path.join(d, "harness.py")
+        with open(harness, "w") as f:
+            f.write(_PARTIAL_HARNESS)
+        try:
+            p = subprocess.run([sys.executable, "-I", harness, src, tests], cwd=d, capture_output=True,
+                               text=True, timeout=timeout, env={"PATH": "/usr/bin:/bin", "HOME": d})
+        except subprocess.TimeoutExpired:
+            return 0.0, "timeout"
+        out = p.stdout
+        lines = out.splitlines()
+        if "RIGBENCH_IMPORT_FAIL" in out:
+            return 0.0, ("code failed to import: " + lines[1]).strip()[:200]
+        line = next((l for l in reversed(lines) if l.startswith("RIGBENCH_TESTS")), None)  # last: model code can't forge it
+        if not line:
+            return 0.0, (p.stderr.strip().splitlines() or ["no summary"])[-1][:200]
+        if "RIGBENCH_TESTS_BAD" in line:      # tests string itself failed to parse; treat all as failed
+            i = len(lines) - 1 - lines[::-1].index(line)
+            return 0.0, "tests do not parse: " + (lines[i + 1] if i + 1 < len(lines) else "")[:100]
+        ok, total = (int(x) for x in line.split("RIGBENCH_TESTS ")[1].strip().split("/"))
+        if not total:                      # empty tests string: nothing to grade
+            return 0.0, "no tests"
+        fails = [l for l in lines if l.startswith("FAIL")]
+        why = fails[0].split(": ", 1)[1].strip() if fails else ""
+        return ok / total, f"{ok}/{total} passed" + ("" if not fails else f" | {why[:120]}")
 
 
 def tested(tests: str):
@@ -13,8 +77,7 @@ def tested(tests: str):
         code = code_block(r.content)
         if not code:
             return 0.0, "no code block"
-        ok, detail = run_python(code, tests)
-        return (1.0 if ok else 0.0), detail
+        return run_python_partial(code, tests)
     return grade
 
 
@@ -141,8 +204,9 @@ class TTLCache:
         return len(self.data)
 '''
     return simple(
-        "This cache has bugs: reads don't refresh recency, eviction removes the wrong end, expired entries are never removed "
-        "(an entry expires when clock() >= its expiry time), and `__len__` counts expired entries. Fix them all and keep the same API.\n\n"
+        "A user reports: values disappear too early and never come back after a restart, the cache seems to forget the "
+        "most-recently-used entries first, and len() overcounts. The docstring says an entry expires when clock() >= its "
+        "expiry time. Fix the bugs and keep the same API.\n\n"
         "```python\n" + buggy + "```",
         """
 now=[0.0]; c=TTLCache(2, 10, clock=lambda: now[0])
@@ -288,3 +352,170 @@ D2 = '''--- a/x
 assert apply_patch("a\\nb", D2) == "a\\nc"
 assert apply_patch("x\\r\\ny\\r\\n", "--- a\\n+++ b\\n@@ -1 +1 @@\\n-x\\n+z\\n") == "z\\r\\ny\\r\\n"
 """, max_tokens=32000)
+
+
+BUGHUNT_DIFF = '''--- a/hooks/webhook.py
++++ b/hooks/webhook.py
+@@ -3,8 +3,13 @@
+ import hmac
+ import json
+ import time
+ import urllib.request
++from typing import Any
++
++BACKOFF_BASE = 0.5
++BACKOFF_CAP = 30.0
++RETENTION = 3600.0
+ 
+ 
+ class Signer:
+     """HMAC-SHA256 request signing for outbound webhooks."""
+@@ -15,11 +20,98 @@
+     def sign(self, body: bytes, timestamp: int) -> str:
+         mac = hmac.new(self.secret, f"{timestamp}.".encode() + body, hashlib.sha256)
+         return f"{timestamp}.{mac.hexdigest()}"
+ 
++    def verify(self, body: bytes, header: str) -> bool:
++        ts, _, sig = header.partition(".")
++        try:
++            stamp = int(ts)
++        except ValueError:
++            return False
++        return hmac.compare_digest(sig, self.sign(body, stamp))
++
+ 
+ class DeliveryError(Exception):
+     """Transport failure or non-2xx response from the receiver."""
++
++
++class Event:
++    """One webhook delivery's worth of work."""
++
++    def __init__(self, event_id: str, project: str, ts: float, payload: dict):
++        self.id = event_id
++        self.project = project
++        self.ts = ts
++        self.payload = payload
++
++    @classmethod
++    def from_dict(cls, d: dict) -> "Event":
++        """Build from a wire payload; unknown keys are ignored."""
++        return cls(d["id"], d["project"], float(d["ts"]), d.get("payload", {}))
++
++
++class RetryQueue:
++    """Signs and delivers events, retrying failures with capped exponential backoff."""
++
++    def __init__(self, base_url: str, signer: Signer, max_attempts: int = 5,
++                 clock=time.monotonic):
++        self.base_url = base_url
++        self.signer = signer
++        self.max_attempts = max_attempts
++        self.clock = clock        # monotonic so NTP steps can't skew a deadline
++        self.pending = []
++        self.dead = []
++        self._cursor = 0
++
++    def backoff_delay(self, attempt: int) -> float:
++        """Seconds to sleep after the `attempt`-th failed try; capped."""
++        return min(BACKOFF_CAP, BACKOFF_BASE * 2 ** (attempt - 1))
++
++    def deliver(self, event: Event) -> None:
++        """POST the signed body; raise DeliveryError on transport or non-2xx."""
++        body = json.dumps(event.payload, sort_keys=True).encode()
++        url = f"{self.base_url}/deliver?id={event.id}&project={event.project}"
++        headers = {
++            "X-Hook-Signature": self.signer.sign(body, int(self.clock())),
++            "Content-Type": "application/json",
++        }
++        resp = http_post(url, body, headers, timeout=10)
++        if not (200 <= resp.status < 300):
++            raise DeliveryError(f"HTTP {resp.status} for {event.id}")
++
++    def schedule(self, events: list) -> None:
++        """Queue one callback per event, oldest event first."""
++        for ev in sorted(events, key=lambda e: e.ts):
++            self.pending.append(lambda: self._deliver(ev))
++
++    def next_batch(self, size: int) -> list:
++        """Take the next page of callbacks, advancing the cursor by size."""
++        start = self._cursor
++        self._cursor = start + size
++        page = self.pending[start:start + size + 1]
++        return page
++
++    def replay_dead(self) -> int:
++        """Requeue dead-letter events still inside the retention window."""
++        now = self.clock()
++        alive = [e for e in self.dead if now - e.ts < RETENTION]
++        self.dead = [e for e in self.dead if now - e.ts >= RETENTION]
++        self.pending.extend(alive)
++        return len(alive)
++
++    def _deliver(self, event: Event) -> None:
++        """Retry deliver up to max_attempts total tries, backing off between."""
++        attempt = 0
++        while True:
++            try:
++                self.deliver(event)
++                return
++            except DeliveryError:
++                attempt += 1
++                if attempt >= self.max_attempts:
++                    self.dead.append(event)
++                    raise
++                time.sleep(self.backoff_delay(attempt))
+ 
+ 
+ def http_post(url: str, body: bytes, headers: dict, timeout: float):
+     """Blocking POST; the caller checks .status."""
+@@ -27,6 +119,8 @@
+     return urllib.request.urlopen(req, timeout=timeout)
+ 
+ 
+ def send_webhook(url: str, payload: dict) -> None:
+-    """Legacy unauthenticated sender; kept during the migration window."""
+-    http_post(url, json.dumps(payload).encode(), timeout=10)
++    """Legacy sender, now routed through the retry queue."""
++    q = RetryQueue(base_url=url, signer=Signer(b""))
++    q.schedule([Event.from_dict(payload)])
++    q.next_batch(1)[0]()'''
+
+# Planted bugs: line number within the diff above (1-indexed), plus keywords the model's
+# "why" should mention. Anything else reported counts against precision.
+BUGHUNT_BUGS = [
+    {"line": 70, "kind": "injection",
+     "keys": ("url", "encode", "quote", "inject", "query")},
+    {"line": 82, "kind": "closure",
+     "keys": ("closure", "late bind", "late-bind", "ev", "last event", "same event", "loop variable")},
+    {"line": 88, "kind": "off-by-one",
+     "keys": ("size", "page", "off-by-one", "off by one", "one extra", "inclusive", "+1", "+ 1")},
+]
+
+
+def _bughunt_grade(r, trace, st):
+    got = json_object(r.content)
+    bugs = got.get("bugs") if isinstance(got, dict) else None
+    if not isinstance(bugs, list):
+        return 0.0, "no bugs list"
+    planted = {b["line"]: b for b in BUGHUNT_BUGS}
+    found = set()
+    for item in bugs:
+        if not isinstance(item, dict) or not isinstance(item.get("line"), int):
+            continue
+        b = planted.get(item["line"])
+        if b and b["line"] not in found and any(k in str(item.get("why", "")).lower() for k in b["keys"]):
+            found.add(b["line"])
+    recall = len(found) / len(planted)
+    precision = len(found) / len(bugs) if bugs else 0.0
+    return round(0.7 * recall + 0.3 * precision, 4), f"found={sorted(found)}/{sorted(planted)} n={len(bugs)}"
+
+
+@task("code.bug_hunt", "Hard: find the three planted bugs in a diff", tags=("hard",))
+def bug_hunt(rng):
+    return Case(
+        [{"role": "user", "content":
+          "Review this diff. List every real bug you find as JSON:\n"
+          '{"bugs": [{"file": str, "line": int, "kind": str, "why": str}]}  '
+          "with line numbers relative to the diff shown (1-indexed). Reply with the JSON only.\n\n" + BUGHUNT_DIFF}],
+        _bughunt_grade, max_tokens=16000)

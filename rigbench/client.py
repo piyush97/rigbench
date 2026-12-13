@@ -10,15 +10,22 @@ from .registry import Reply
 
 
 class Client:
-    def __init__(self, base_url: str, api_key: str | None, model: str, extra: dict | None = None):
+    def __init__(self, base_url: str, api_key: str | None, model: str, extra: dict | None = None,
+                 temperature: float | None = None, top_p: float | None = None, seed: int | None = None):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.key = api_key
         self.model = model
         self.extra = extra or {}
+        self.temperature = temperature
+        self.top_p = top_p
+        self.seed = seed
 
     def chat(self, messages: list, max_tokens: int, tools: list | None = None, timeout: float = 1800) -> Reply:
         body = {"model": self.model, "messages": messages, "max_tokens": max_tokens, "stream": True,
                 "stream_options": {"include_usage": True}, **self.extra}
+        for k, v in (("temperature", self.temperature), ("top_p", self.top_p), ("seed", self.seed)):
+            if v is not None:  # only sent when set; some servers reject unknown fields
+                body[k] = v
         if tools:
             body["tools"] = tools
         headers = {"Content-Type": "application/json"}
@@ -46,6 +53,8 @@ class Client:
                         got = False
                         if d.get("content"):
                             r.content += d["content"]; got = True
+                            if r.ttfat is None:  # time to first ANSWER token (thinking excluded)
+                                r.ttfat = time.monotonic() - t0
                         rc = d.get("reasoning_content") or d.get("reasoning")
                         if rc:
                             r.reasoning += rc; got = True

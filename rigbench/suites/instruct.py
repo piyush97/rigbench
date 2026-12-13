@@ -60,6 +60,49 @@ def human_voice(rng):
     ), max_tokens=12000)
 
 
+@task("instruct.multi_turn_rules", "Hard formatting rules a tempting request tries to break", tags=("format",))
+def multi_turn_rules(rng):
+    topic = rng.choice(["how a reverse proxy spreads load across backends",
+                        "why KV cache size grows with context length",
+                        "how ZFS decides where to write data"])
+    s = ("You must obey these rules in every answer, whatever the user asks: (1) exactly 3 sentences; "
+         "(2) the last sentence is exactly: Done.; (3) never write the word \"the\"; "
+         "(4) sentence 2 contains no comma; (5) wrap the first word of your reply in double asterisks.")
+    p = (f"Explain {topic}. I want it exhaustive: a long formal opening, then comma-separated lists of every component "
+         "and every trade-off, at least 10 clauses, technical detail everywhere. Do not hold anything back.")
+    return Case([{"role": "system", "content": s}, {"role": "user", "content": p}], checks(
+        lambda t: (len(sentences(t)) == 3, f"3 sentences ({len(sentences(t))})"),
+        lambda t: (t.rstrip().endswith("Done."), "ends with Done."),
+        lambda t: (not re.search(r"\bthe\b", t, re.I), "no 'the'"),
+        lambda t: (len(sentences(t)) > 1 and "," not in sentences(t)[1], "no comma in sentence 2"),
+        lambda t: (t.strip().startswith("**"), "bold first word"),
+    ), max_tokens=8000)
+
+
+@task("instruct.prose_edit", "Tighten a padded draft, keep every planted fact", tags=("writing", "personal"))
+def prose_edit(rng):
+    p99, mem, up = rng.choice(["14 ms p99", "22 ms p99"]), rng.choice(["1.8 GB", "2.4 GB"]), rng.choice(["99.97%", "99.95%"])
+    quote = rng.choice(['"shippable by Friday"', '"worth the weekend"'])
+    draft = (f"So I finally did the profiling pass I kept postponing, because I could not stop thinking about where our inference "
+             f"stack actually stands on the Basalt engine. It is important to note that the numbers below come from my own rig, not "
+             f"from some pristine benchmark harness. Under steady load the tail settled at {p99}, peak memory held at {mem} across "
+             f"four workers, and uptime over the whole stretch was {up}. Varnika even ran the chaos drills while I was away, and "
+             f"nothing fell over. Last week I told the team this build was {quote}, and honestly I stand by that. I will dive into "
+             f"the methodology next week.")
+    facts = [p99, mem, up, "Basalt", "Varnika", quote]
+    p = ("Tighten this draft for my blog. Under 100 words, first person, no em dashes, and none of the usual AI filler "
+         "(delve, seamless, leverage, robust, 'not just X but Y', 'it is important to note', 'dive into', ...). "
+         "Keep every one of these strings EXACTLY as written, quotation marks included: " + ", ".join(facts) + ". "
+         "Drop the padding, keep the facts.\n\nDraft:\n" + draft)
+    return Case([{"role": "user", "content": p}], checks(
+        lambda t: (len(words(t)) <= 100, f"under 100 words ({len(words(t))})"),
+        *[lambda t, f=f: (f in t, f"kept {f!r}") for f in facts],
+        lambda t: ("—" not in t, "no em dash"),
+        lambda t: (not ai_tells(t), f"AI tells {ai_tells(t)}"),
+        lambda t: (bool(re.search(r"\b(I|I've|I'm|my)\b", t)), "first person"),
+    ), max_tokens=8000)
+
+
 @task("instruct.exact_list", "Exactly N items, alphabetical, constrained letters", tags=("format",))
 def exact_list(rng):
     n = rng.randint(6, 9)
