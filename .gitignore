@@ -5,3 +5,4 @@ __pycache__/
 .env
 .claude/worktrees/
 dashboard/data/
+_site/
