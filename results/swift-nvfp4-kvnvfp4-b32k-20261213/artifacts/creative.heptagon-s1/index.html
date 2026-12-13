@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8"/>
+<title>Spinning Heptagon — 20 Balls</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1220; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, cx, cy, R;
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  R  = Math.min(W, H) * 0.42;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- constants ----------
+const SIDES  = 7;
+const OMEGA  = Math.PI / 2;        // clockwise once per 4 s (canvas y-down => positive angle is clockwise)
+const GRAV   = 1400;               // px/s^2
+const SUB    = 1 / 240;            // physics substep
+const E_WALL = 0.5;                // restitution vs walls
+const E_BALL = 0.6;                // restitution ball-ball
+const MU_W   = 0.35;               // friction coefficient, walls
+const MU_B   = 0.25;               // friction coefficient, ball-ball
+const MAXSPD = 2600;
+const N_BALLS = 20;
+
+// ---------- heptagon geometry helpers ----------
+function heptVerts(angle) {
+  const v = [];
+  for (let i = 0; i < SIDES; i++) {
+    const t = angle + i * 2 * Math.PI / SIDES;
+    v.push([cx + R * Math.cos(t), cy + R * Math.sin(t)]);
+  }
+  return v;
+}
+
+// ---------- balls ----------
+const balls = [];
+{
+  const r = Math.max(11, R * 0.06);
+  for (let i = 0; i < N_BALLS; i++) {
+    const ang = i * 2.399963;                    // golden angle spiral placement
+    const dist = r * 1.2 * Math.sqrt(i + 0.3);
+    balls.push({
+      num: i + 1,
+      x: cx + dist * Math.cos(ang),
+      y: cy + dist * Math.sin(ang) - r,
+      r: r,
+      vx: (Math.random() - 0.5) * 260,
+      vy: (Math.random() - 0.5) * 160,
+      a: Math.random() * Math.PI * 2,            // ball rotation angle (drawn with the number)
+      w: (Math.random() - 0.5) * 6,              // ball angular velocity
+      hue: (i * 360 / N_BALLS) | 0
+    });
+  }
+}
+
+// heptagon rotation state (unwrapped, keeps counting past 2π)
+let angle = 0;
+
+// ---------- physics ----------
+function step(dt) {
+  angle += OMEGA * dt;
+
+  const vs = heptVerts(angle);
+  const edges = [];
+  for (let i = 0; i < SIDES; i++) {
+    const a = vs[i], b = vs[(i + 1) % SIDES];
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    let nx = cx - mx, ny = cy - my;
+    const L = Math.hypot(nx, ny); nx /= L; ny /= L;   // inward normal
+    edges.push({ ax: a[0], ay: a[1], nx, ny });
+  }
+
+  // integrate
+  for (const b of balls) {
+    b.vy += GRAV * dt;
+    b.x  += b.vx * dt;
+    b.y  += b.vy * dt;
+    b.a  += b.w * dt;
+  }
+
+  // ball-ball collisions (equal mass, impulse + friction -> spin transfer)
+  for (let i = 0; i < balls.length; i++) {
+    const b1 = balls[i];
+    for (let j = i + 1; j < balls.length; j++) {
+      const b2 = balls[j];
+      const dx = b2.x - b1.x, dy = b2.y - b1.y;
+      const min = b1.r + b2.r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min || d2 < 1e-9) continue;
+      const d = Math.sqrt(d2);
+      const nx = dx / d, ny = dy / d;
+
+      // positional correction
+      const overlap = (min - d) / 2;
+      b1.x -= nx * overlap; b1.y -= ny * overlap;
+      b2.x += nx * overlap; b2.y += ny * overlap;
+
+      // normal impulse
+      const rvx = b2.vx - b1.vx, rvy = b2.vy - b1.vy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn >= 0) continue;
+      const jn = -(1 + E_BALL) * vn / 2;
+      b1.vx -= jn * nx; b1.vy -= jn * ny;
+      b2.vx += jn * nx; b2.vy += jn * ny;
+
+      // tangential friction impulse (Coulomb cap), rotates the balls
+      const tx = -ny, ty = nx;
+      const vt = rvx * tx + rvy * ty;
+      const slip = vt - b1.w * b1.r - b2.w * b2.r;
+      let jt = -slip / 7;                       // effective mass 1/(1/m+1/m+r^2/I+...) = 1/7 for m=1, I=0.4mr^2
+      const cap = MU_B * jn;
+      if (jt >  cap) jt =  cap;
+      if (jt < -cap) jt = -cap;
+      b1.vx -= jt * tx; b1.vy -= jt * ty;
+      b2.vx += jt * tx; b2.vy += jt * ty;
+      b1.w  += -2.5 * jt / b1.r;
+      b2.w  += -2.5 * jt / b2.r;
+    }
+  }
+
+  // wall collisions — wall velocity at contact point is included (rotating wall kicks the ball)
+  for (const b of balls) {
+    for (const e of edges) {
+      const s = (b.x - e.ax) * e.nx + (b.y - e.ay) * e.ny;   // signed distance to wall line (positive inside)
+      if (s >= b.r) continue;
+
+      // point on wall closest to ball -> wall material velocity there
+      const qx = b.x - e.nx * s, qy = b.y - e.ny * s;
+      const wvx = -OMEGA * (qy - cy);
+      const wvy =  OMEGA * (qx - cx);
+
+      const rvx = b.vx - wvx, rvy = b.vy - wvy;
+      const vn = rvx * e.nx + rvy * e.ny;
+      let jn = 0;
+      if (vn < 0) {
+        jn = -(1 + E_WALL) * vn;
+        b.vx += jn * e.nx;
+        b.vy += jn * e.ny;
+      }
+
+      const tx = -e.ny, ty = e.nx;
+      const slip = rvx * tx + rvy * ty - b.w * b.r;
+      let jt = -slip / 3.5;                    // effective mass 1/(1/m + r^2/I) = 1/3.5
+      const cap = MU_W * jn;
+      if (jt >  cap) jt =  cap;
+      if (jt < -cap) jt = -cap;
+      b.vx += jt * tx;
+      b.vy += jt * ty;
+      b.w  += -2.5 * jt / b.r;
+
+      // push out of the wall
+      const push = b.r - s;
+      b.x += push * e.nx;
+      b.y += push * e.ny;
+    }
+
+    // hard containment guarantee (paranoia pass, keeps balls strictly inside the heptagon)
+    for (const e of edges) {
+      const s = (b.x - e.ax) * e.nx + (b.y - e.ay) * e.ny;
+      if (s < b.r) { b.x += (b.r - s) * e.nx; b.y += (b.r - s) * e.ny; }
+    }
+
+    // caps / gentle damping
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > MAXSPD) { b.vx *= MAXSPD / sp; b.vy *= MAXSPD / sp; }
+    b.w *= (1 - 0.05 * dt);
+    if (!isFinite(b.x) || !isFinite(b.y)) { b.x = cx; b.y = cy; b.vx = b.vy = 0; }
+  }
+}
+
+// ---------- rendering ----------
+function draw() {
+  ctx.fillStyle = '#0e1220';
+  ctx.fillRect(0, 0, W, H);
+
+  const vs = heptVerts(angle);
+  ctx.beginPath();
+  ctx.moveTo(vs[0][0], vs[0][1]);
+  for (let i = 1; i < SIDES; i++) ctx.lineTo(vs[i][0], vs[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(30,40,70,0.55)';
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#7ea6ff';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const b of balls) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'hsl(' + b.hue + ', 78%, 55%)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'hsl(' + b.hue + ', 78%, 32%)';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.a);
+    ctx.font = 'bold ' + (b.r * 1.05) + 'px sans-serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(b.num, 0, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(b.num, 0, 1);
+    ctx.restore();
+  }
+}
+
+// ---------- main loop ----------
+let last = performance.now(), acc = 0;
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;
+  acc += dt;
+  let guard = 0;
+  while (acc >= SUB && guard++ < 30) { step(SUB); acc -= SUB; }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- test rig ----------
+window.__rig = () => ({
+  cx, cy, R, angle,
+  balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+});
+</script>
+</body>
+</html>

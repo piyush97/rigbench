@@ -18,6 +18,7 @@ class Reply:
     finish_reason: str | None = None
     usage: dict = field(default_factory=dict)
     ttft: float | None = None        # seconds to the first streamed token (thinking or answer)
+    ttfat: float | None = None       # seconds to the first answer token (thinking excluded)
     elapsed: float = 0.0             # wall time of the request
     gen_time: float = 0.0            # first token to last token
 

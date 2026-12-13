@@ -1,0 +1,40 @@
+{
+  "label": "swift-nvfp4-kvint8-b64k-cap64k",
+  "model": "Swift-Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:8081/v1",
+  "effort": "server default",
+  "preset": "configs/maxtok-64k.json",
+  "temperature": null,
+  "top_p": null,
+  "seed": null,
+  "notes": {
+    "kv": "int8",
+    "budget": "64000",
+    "max_tokens": "64000"
+  },
+  "concurrency": 4,
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.6-17-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-13T13:23:32-0500",
+  "tasks": [
+    "agentic.domain_move",
+    "code.apply_patch",
+    "code.bug_hunt",
+    "code.mini_lisp",
+    "creative.gif_from_scratch",
+    "reasoning.knights_hard",
+    "reasoning.meeting_slots",
+    "reasoning.prime_poly",
+    "reasoning.zebra"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "finished": "2026-12-13T13:36:07-0500"
+}

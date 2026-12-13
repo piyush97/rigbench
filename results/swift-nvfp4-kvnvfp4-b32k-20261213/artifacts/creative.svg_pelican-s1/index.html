@@ -1,0 +1,82 @@
+<script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script><!DOCTYPE html>
+<html>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" id="scene" viewBox="0 0 800 600" width="800" height="600">
+  <!-- ground -->
+  <line x1="40" y1="520" x2="760" y2="520" stroke="#9aa0a6" stroke-width="4"/>
+
+  <g id="bicycle">
+    <!-- frame -->
+    <line x1="400" y1="465" x2="342" y2="340" stroke="#b03030" stroke-width="8"/>
+    <line x1="342" y1="345" x2="525" y2="338" stroke="#b03030" stroke-width="7"/>
+    <line x1="400" y1="465" x2="532" y2="352" stroke="#b03030" stroke-width="7"/>
+    <line x1="525" y1="332" x2="536" y2="362" stroke="#b03030" stroke-width="8"/>
+    <line x1="536" y1="362" x2="560" y2="440" stroke="#b03030" stroke-width="6"/>
+    <line x1="240" y1="440" x2="400" y2="465" stroke="#b03030" stroke-width="6"/>
+    <line x1="240" y1="440" x2="342" y2="345" stroke="#b03030" stroke-width="6"/>
+    <line x1="527" y1="332" x2="519" y2="306" stroke="#666" stroke-width="6"/>
+    <line x1="498" y1="310" x2="533" y2="303" stroke="#666" stroke-width="6"/>
+    <ellipse cx="338" cy="328" rx="26" ry="7" fill="#333"/>
+    <circle cx="400" cy="465" r="14" fill="none" stroke="#555" stroke-width="4"/>
+    <line x1="400" y1="465" x2="432" y2="485" stroke="#444" stroke-width="7"/>
+    <line x1="400" y1="465" x2="368" y2="445" stroke="#444" stroke-width="7"/>
+    <line x1="418" y1="486" x2="450" y2="486" stroke="#222" stroke-width="7"/>
+    <line x1="352" y1="445" x2="384" y2="445" stroke="#222" stroke-width="7"/>
+
+    <g id="back-wheel">
+      <circle cx="240" cy="440" r="75" fill="none" stroke="#333" stroke-width="8"/>
+      <circle cx="240" cy="440" r="63" fill="none" stroke="#888" stroke-width="3"/>
+      <circle cx="240" cy="440" r="7" fill="#555"/>
+      <path d="M240 377 L240 503 M177 440 L303 440 M195.5 395.5 L284.5 484.5 M195.5 484.5 L284.5 395.5" stroke="#999" stroke-width="2"/>
+    </g>
+    <g id="front-wheel">
+      <circle cx="560" cy="440" r="75" fill="none" stroke="#333" stroke-width="8"/>
+      <circle cx="560" cy="440" r="63" fill="none" stroke="#888" stroke-width="3"/>
+      <circle cx="560" cy="440" r="7" fill="#555"/>
+      <path d="M560 377 L560 503 M497 440 L623 440 M515.5 395.5 L604.5 484.5 M515.5 484.5 L604.5 395.5" stroke="#999" stroke-width="2"/>
+    </g>
+  </g>
+
+  <g id="pelican">
+    <!-- tail -->
+    <path d="M250 248 L200 226 L224 270 Z" fill="#d8d8d8"/>
+    <!-- body -->
+    <ellipse cx="318" cy="262" rx="78" ry="56" fill="#f2f2f2" stroke="#c9c9c9" stroke-width="2"/>
+    <!-- neck -->
+    <path d="M362 228 Q395 195 418 168" fill="none" stroke="#f2f2f2" stroke-width="22" stroke-linecap="round"/>
+    <!-- head -->
+    <circle cx="436" cy="152" r="24" fill="#f2f2f2"/>
+    <circle cx="443" cy="146" r="3.5" fill="#222"/>
+
+    <g id="beak">
+      <polygon points="452,142 648,166 454,158" fill="#f4b41a" stroke="#d39a10" stroke-width="1.5"/>
+    </g>
+    <g id="pouch">
+      <path d="M454 158 C480 252 580 244 646 168 L454 158 Z" fill="#f59e42" opacity="0.92"/>
+    </g>
+    <g id="wing">
+      <path d="M362 242 C322 208 255 222 240 262 C285 298 348 288 362 242 Z" fill="#dcdcdc" stroke="#b5b5b5" stroke-width="2"/>
+    </g>
+    <g id="legs">
+      <path d="M302 308 L330 388 L364 440" fill="none" stroke="#e8871e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="350,442 384,442 367,430" fill="#e8871e"/>
+      <path d="M322 312 L352 398 L424 478" fill="none" stroke="#e8871e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="418,484 452,484 435,470" fill="#e8871e"/>
+    </g>
+  </g>
+</svg>
+<script>
+window.__rig = () => {
+  const out = {};
+  ["bicycle", "front-wheel", "back-wheel", "pelican", "beak", "pouch", "wing", "legs"].forEach(id => {
+    const b = document.getElementById(id).getBBox();
+    out[id] = { x: b.x, y: b.y, w: b.width, h: b.height };
+  });
+  out.elements = document.querySelectorAll(
+    "svg path, svg circle, svg ellipse, svg rect, svg line, svg polygon, svg polyline"
+  ).length;
+  return out;
+};
+</script>
+</body>
+</html>

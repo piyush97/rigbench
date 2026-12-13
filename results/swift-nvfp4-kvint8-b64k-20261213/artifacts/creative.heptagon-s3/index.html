@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spinning Heptagon — 20 Balls</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#0b0e1a;overflow:hidden}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+
+const SIDES=7, N=20;
+const OMEGA=2*Math.PI/5;   // rad/s; angle grows => clockwise on screen (y down), one turn per 5 s
+const GRAV=1800;           // px/s^2
+const SUB=1/240;           // fixed physics substep
+
+let W,H,cx,cy,R,ballR;
+let prevCX=null,prevCY=null,prevR=null;
+let angle=0;               // unwrapped, keeps counting
+
+function resize(){
+  W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight;
+  cx=W/2; cy=H/2; R=Math.min(W,H)*0.42; ballR=R*0.085;
+  if(prevR!==null){
+    const s=R/prevR;
+    for(const b of balls){ b.x=cx+(b.x-prevCX)*s; b.y=cy+(b.y-prevCY)*s; b.r=ballR; }
+  }
+  prevCX=cx; prevCY=cy; prevR=R;
+}
+
+const balls=[];
+function initBalls(){
+  for(let i=0;i<N;i++){
+    const a=Math.random()*2*Math.PI, d=Math.random()*ballR*1.4;
+    balls.push({
+      x:cx+Math.cos(a)*d, y:cy-12+Math.sin(a)*d,          // drop from the centre
+      vx:(Math.random()*2-1)*120, vy:(Math.random()*2-1)*120,
+      r:ballR,
+      phi:Math.random()*2*Math.PI,                        // visible spin angle
+      spin:(Math.random()*2-1)*6,                         // rad/s
+      hue:Math.round(i*360/N),
+      num:i+1
+    });
+  }
+}
+
+function getVerts(){
+  const v=[];
+  for(let k=0;k<SIDES;k++){
+    const a=angle+k*2*Math.PI/SIDES;
+    v.push(cx+R*Math.cos(a), cy+R*Math.sin(a));
+  }
+  return v;
+}
+
+function step(h){
+  angle+=OMEGA*h;
+  const v=getVerts();
+  // edge lines with inward normals (convex polygon = intersection of half-planes)
+  const edges=[];
+  for(let k=0;k<SIDES;k++){
+    const ax=v[2*k],ay=v[2*k+1],bx=v[(2*k+2)%14],by=v[(2*k+3)%14];
+    let nx=-(by-ay),ny=bx-ax;
+    const L=Math.hypot(nx,ny); nx/=L; ny/=L;
+    if(nx*(cx-ax)+ny*(cy-ay)<0){nx=-nx;ny=-ny;}
+    edges.push([ax,ay,nx,ny]);
+  }
+
+  // integrate (gravity + light drag + spin drag)
+  const drag=Math.exp(-0.10*h), sdrag=Math.exp(-0.20*h);
+  for(const b of balls){
+    b.vy+=GRAV*h; b.vx*=drag; b.vy*=drag; b.spin*=sdrag;
+    b.x+=b.vx*h; b.y+=b.vy*h; b.phi+=b.spin*h;
+  }
+
+  // ball-ball collisions (equal mass, restitution, Coulomb-ish friction affecting spin)
+  for(let it=0;it<2;it++){
+    for(let i=0;i<N;i++){const A=balls[i];
+      for(let j=i+1;j<N;j++){const B=balls[j];
+        const dx=B.x-A.x,dy=B.y-A.y,min=A.r+B.r,d2=dx*dx+dy*dy;
+        if(d2>=min*min)continue;
+        let d=Math.sqrt(d2),nx,ny;
+        if(d<1e-9){d=0;nx=1;ny=0;}else{nx=dx/d;ny=dy/d;}
+        const pen=min-d,corr=pen*0.45;
+        A.x-=nx*corr;A.y-=ny*corr;B.x+=nx*corr;B.y+=ny*corr;
+        const vn=(B.vx-A.vx)*nx+(B.vy-A.vy)*ny;
+        if(vn<0){
+          const jn=-(1+0.55)*vn/2;                    // normal impulse (m=1)
+          A.vx-=jn*nx;A.vy-=jn*ny;B.vx+=jn*nx;B.vy+=jn*ny;
+          const tx=-ny,ty=nx;                          // tangent = perp(n)
+          const vt=(B.vx-A.vx)*tx+(B.vy-A.vy)*ty;
+          const slip=vt-A.r*A.spin-B.r*B.spin;
+          let J=-slip/7;                               // kills slip for solid discs
+          const maxJ=0.25*Math.abs(jn);
+          if(J>maxJ)J=maxJ; if(J<-maxJ)J=-maxJ;
+          A.vx-=J*tx;A.vy-=J*ty;B.vx+=J*tx;B.vy+=J*ty;
+          A.spin-=2.5*J/A.r;B.spin-=2.5*J/B.r;
+        }
+      }
+    }
+  }
+
+  // wall collisions: reflect relative to the MOVING wall, friction drags + spins the ball
+  for(const b of balls){
+    for(let it=0;it<2;it++){
+      for(const e of edges){
+        const dist=(b.x-e[0])*e[2]+(b.y-e[1])*e[3];
+        if(dist<b.r){
+          const px=b.x-e[2]*b.r, py=b.y-e[3]*b.r;      // contact point
+          const wvx=-OMEGA*(py-cy), wvy=OMEGA*(px-cx); // wall velocity = omega x r
+          const push=b.r-dist;
+          b.x+=e[2]*push; b.y+=e[3]*push;
+          const vn=(b.vx-wvx)*e[2]+(b.vy-wvy)*e[3];
+          if(vn<0&&it===0){
+            const jn=-(1+0.72)*vn;                     // restitution vs moving wall
+            b.vx+=jn*e[2]; b.vy+=jn*e[3];
+            const tx=-e[3],ty=e[2];
+            const vt=(b.vx-wvx)*tx+(b.vy-wvy)*ty;
+            const slip=vt-b.spin*b.r;                  // contact offset is -r*n
+            let J=-2*slip/7;
+            const maxJ=0.40*Math.abs(jn);
+            if(J>maxJ)J=maxJ; if(J<-maxJ)J=-maxJ;
+            b.vx+=J*tx; b.vy+=J*ty;
+            b.spin-=2.5*J/b.r;
+          }
+        }
+      }
+    }
+  }
+
+  // safety containment pass (position only) — convex half-planes guarantee the balls
+  // can never end a substep outside the heptagon
+  for(let it=0;it<2;it++){
+    for(const b of balls){
+      for(const e of edges){
+        const dist=(b.x-e[0])*e[2]+(b.y-e[1])*e[3];
+        if(dist<b.r){ b.x+=e[2]*(b.r-dist); b.y+=e[3]*(b.r-dist); }
+      }
+    }
+  }
+}
+
+function draw(){
+  ctx.fillStyle='#0b0e1a'; ctx.fillRect(0,0,W,H);
+  const v=getVerts();
+  ctx.beginPath(); ctx.moveTo(v[0],v[1]);
+  for(let k=1;k<SIDES;k++) ctx.lineTo(v[2*k],v[2*k+1]);
+  ctx.closePath();
+  ctx.fillStyle='#141a2e'; ctx.fill();
+  ctx.lineJoin='round'; ctx.lineWidth=5; ctx.strokeStyle='#5a6cff'; ctx.stroke();
+
+  for(const b of balls){
+    ctx.save(); ctx.translate(b.x,b.y);
+    ctx.beginPath(); ctx.arc(0,0,b.r,0,2*Math.PI);
+    ctx.fillStyle=`hsl(${b.hue} 75% 55%)`; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle=`hsl(${b.hue} 75% 28%)`; ctx.stroke();
+    ctx.rotate(b.phi);                                  // number rotates with the ball
+    ctx.fillStyle='#ffffff';
+    ctx.font=`bold ${Math.round(b.r*1.05)}px system-ui, sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(String(b.num),0,1);
+    ctx.restore();
+  }
+}
+
+let last=performance.now(), acc=0;
+function frame(now){
+  let dt=Math.min((now-last)/1000,0.05); last=now;
+  acc+=dt;
+  let n=0;
+  while(acc>=SUB&&n<16){ step(SUB); acc-=SUB; n++; }
+  if(n===16) acc=0;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+window.__rig=()=>({cx,cy,R,angle,balls:balls.map(b=>({x:b.x,y:b.y,r:b.r}))});
+
+resize();
+initBalls();
+window.addEventListener('resize',resize);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Spinning Heptagon — 16 Balls</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#0d0f14; overflow:hidden; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+
+  var TAU = Math.PI * 2;
+  var SIDES = 7;
+  var OMEGA = TAU / 4;          // clockwise one revolution per 4 seconds (canvas +angle = clockwise)
+  var GRAVITY = 1900;           // px/s^2
+  var WALL_E = 0.78;            // wall restitution
+  var BALL_E = 0.88;            // ball-ball restitution
+  var WALL_MU = 0.12;           // wall tangential friction
+  var BALL_MU = 0.06;           // ball-ball tangential friction
+  var MAX_SPEED = 4000;
+
+  var W, H, cx, cy, R, apothem;
+
+  function computeGeometry() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    cx = W / 2;
+    cy = H / 2;
+    R = Math.min(W, H) * 0.42;
+    apothem = R * Math.cos(Math.PI / SIDES);
+  }
+  computeGeometry();
+
+  var BALL_R = Math.max(10, R * 0.085);
+
+  // ---- balls ----
+  var balls = [];
+  (function initBalls() {
+    for (var i = 0; i < 16; i++) {
+      var a = Math.random() * TAU;
+      var d = Math.random() * (apothem * 0.35);
+      balls.push({
+        x: cx + Math.cos(a) * d,
+        y: cy + Math.sin(a) * d,
+        vx: (Math.random() - 0.5) * 300,
+        vy: (Math.random() - 0.5) * 300,
+        r: BALL_R,
+        rot: Math.random() * TAU,
+        spin: (Math.random() - 0.5) * 6,
+        color: 'hsl(' + Math.round(i * 360 / 16) + ',85%,55%)'
+      });
+    }
+  })();
+
+  var angle = 0; // heptagon rotation, unwrapped (keeps counting past 2π)
+
+  // ---- physics ----
+  function step(h) {
+    angle += OMEGA * h;
+
+    var i, j, b;
+
+    // integrate
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      b.vy += GRAVITY * h;
+      b.x += b.vx * h;
+      b.y += b.vy * h;
+      b.rot += b.spin * h;
+      b.spin *= (1 - 0.04 * h); // tiny air damping of spin
+      // clamp speed for robustness
+      var sp = Math.hypot(b.vx, b.vy);
+      if (sp > MAX_SPEED) { b.vx *= MAX_SPEED / sp; b.vy *= MAX_SPEED / sp; }
+    }
+
+    // walls: heptagon is the intersection of 7 half-planes; edge i has outward
+    // normal u at angle "angle + (i+0.5)*TAU/7" from centre, distance = apothem.
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      for (var e = 0; e < SIDES; e++) {
+        var mid = angle + (e + 0.5) * TAU / SIDES;
+        var ux = Math.cos(mid), uy = Math.sin(mid);
+        var s = (b.x - cx) * ux + (b.y - cy) * uy;
+        var pen = s + b.r - apothem;
+        if (pen > 0) {
+          var nx = -ux, ny = -uy; // inward normal
+          // push out of the wall
+          b.x += nx * pen;
+          b.y += ny * pen;
+          // wall contact point (on the wall surface)
+          var qx = b.x + ux * b.r;
+          var qy = b.y + uy * b.r;
+          // wall's own velocity at contact point (rigid rotation, rate OMEGA)
+          var wvx = -OMEGA * (qy - cy);
+          var wvy = OMEGA * (qx - cx);
+          // relative velocity of ball vs wall
+          var rvx = b.vx - wvx, rvy = b.vy - wvy;
+          var vn = rvx * nx + rvy * ny;
+          if (vn < 0) {
+            // normal impulse (wall is infinitely heavy)
+            var jn = -(1 + WALL_E) * vn;
+            b.vx += jn * nx;
+            b.vy += jn * ny;
+            // tangential friction: reduce relative tangential velocity a bit
+            var tx = -ny, ty = nx;
+            var vt = (b.vx - wvx) * tx + (b.vy - wvy) * ty;
+            var jt = -vt * WALL_MU;
+            b.vx += jt * tx;
+            b.vy += jt * ty;
+            // spin: friction drags the ball toward rolling on the wall
+            var target = (b.vx - wvx) * tx + (b.vy - wvy) * ty;
+            b.spin += (target / b.r - b.spin) * 0.35;
+          }
+        }
+      }
+    }
+
+    // ball-ball collisions (equal mass)
+    for (i = 0; i < balls.length; i++) {
+      for (j = i + 1; j < balls.length; j++) {
+        var A = balls[i], B = balls[j];
+        var dx = B.x - A.x, dy = B.y - A.y;
+        var dist = Math.hypot(dx, dy);
+        var minD = A.r + B.r;
+        if (dist < minD) {
+          if (dist < 1e-9) { dx = 1; dy = 0; dist = 1; }
+          var px = dx / dist, py = dy / dist;
+          var overlap = minD - dist;
+          // separate
+          A.x -= px * overlap * 0.5;
+          A.y -= py * overlap * 0.5;
+          B.x += px * overlap * 0.5;
+          B.y += py * overlap * 0.5;
+          var rvx2 = B.vx - A.vx, rvy2 = B.vy - A.vy;
+          var vnn = rvx2 * px + rvy2 * py;
+          if (vnn < 0) {
+            // equal masses: impulse per body = -(1+e)*vn / 2
+            var jm = -(1 + BALL_E) * vnn * 0.5;
+            A.vx -= jm * px; A.vy -= jm * py;
+            B.vx += jm * px; B.vy += jm * py;
+            // tangential friction -> spins
+            var tx2 = -py, ty2 = px;
+            var vt2 = rvx2 * tx2 + rvy2 * ty2;
+            var jtm = -vt2 * BALL_MU;
+            A.vx -= jtm * tx2; A.vy -= jtm * ty2;
+            B.vx += jtm * tx2; B.vy += jtm * ty2;
+            var target2 = vt2 / minD;
+            A.spin += (target2 - A.spin) * 0.15;
+            B.spin += (target2 - B.spin) * 0.15;
+          }
+        }
+      }
+    }
+
+    // hard safety: if any ball somehow ended outside the polygon, project it back in
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      for (var e2 = 0; e2 < SIDES; e2++) {
+        var mid2 = angle + (e2 + 0.5) * TAU / SIDES;
+        var u2x = Math.cos(mid2), u2y = Math.sin(mid2);
+        var s2 = (b.x - cx) * u2x + (b.y - cy) * u2y;
+        var pen2 = s2 + b.r - apothem;
+        if (pen2 > 0) {
+          b.x -= u2x * pen2;
+          b.y -= u2y * pen2;
+        }
+      }
+    }
+  }
+
+  // ---- rendering ----
+  function draw() {
+    ctx.fillStyle = '#0d0f14';
+    ctx.fillRect(0, 0, W, H);
+
+    // heptagon
+    ctx.beginPath();
+    for (var i = 0; i < SIDES; i++) {
+      var a = angle + i * TAU / SIDES;
+      var x = cx + Math.cos(a) * R;
+      var y = cy + Math.sin(a) * R;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#8fb8ff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(80,120,200,0.05)';
+    ctx.fill();
+
+    // balls
+    ctx.font = 'bold ' + Math.round(balls[0].r) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (var k = 0; k < balls.length; k++) {
+      var b = balls[k];
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.rotate(b.rot);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(String(k + 1), 0, 1);
+      ctx.restore();
+    }
+  }
+
+  // ---- main loop, fixed-timestep substeps for stability ----
+  var last = performance.now();
+  var acc = 0;
+  var H_STEP = 1 / 240;
+
+  function frame(now) {
+    var dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+    acc += dt;
+    while (acc >= H_STEP) {
+      step(H_STEP);
+      acc -= H_STEP;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  window.addEventListener('resize', computeGeometry);
+
+  // ---- test hook ----
+  window.__rig = function () {
+    return {
+      cx: cx,
+      cy: cy,
+      R: R,
+      angle: angle,
+      balls: balls.map(function (b) { return { x: b.x, y: b.y, r: b.r }; })
+    };
+  };
+})();
+</script>
+</body>
+</html>

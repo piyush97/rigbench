@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Heptagon Ball Pit</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d0f1a;display:flex;align-items:center;justify-content:center;}
+  canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="800"></canvas>
+<script>
+(function(){
+"use strict";
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+const W=800, H=800, cx=400, cy=400, R=330;
+const TAU = Math.PI*2;
+const SIDES = 7;
+const OMEGA = TAU/4;          // clockwise: canvas y is down, so angle increases
+const G = 1500;               // gravity px/s^2
+const NB = 16;
+const BR = 13;                // ball radius
+const E_WALL = 0.45;          // wall restitution
+const MU_WALL = 0.25;         // wall friction
+const E_BALL = 0.6;           // ball-ball restitution
+const MU_BALL = 0.05;         // ball-ball friction
+const VMAX = 3000;
+
+const balls = [];
+(function spawn(){
+  for(let i=0;i<NB;i++){
+    const a = i*2.399963;             // golden angle scatter
+    const rad = 8 + i*3.4;            // tight cluster near the centre
+    balls.push({
+      x: cx + Math.cos(a)*rad,
+      y: cy + Math.sin(a)*rad,
+      vx: 0, vy: 0,
+      r: BR,
+      rot: a,             // visible spin angle
+      spin: 0,            // angular velocity rad/s
+      col: 'hsl(' + Math.round(i*360/NB) + ',85%,55%)',
+      colDark: 'hsl(' + Math.round(i*360/NB) + ',85%,35%)',
+      num: i+1
+    });
+  }
+})();
+
+function heptVerts(a){
+  const pts = [];
+  for(let i=0;i<SIDES;i++){
+    const t = a + i*TAU/SIDES;
+    pts.push([cx + R*Math.cos(t), cy + R*Math.sin(t)]);
+  }
+  return pts;
+}
+
+function substep(h){
+  angle += OMEGA*h;
+  const pts = heptVerts(angle);
+
+  // integrate
+  for(const b of balls){
+    b.vy += G*h;
+    b.x += b.vx*h;
+    b.y += b.vy*h;
+    b.rot += b.spin*h;
+  }
+
+  // ball vs rotating walls
+  for(const b of balls){
+    for(let i=0;i<SIDES;i++){
+      const A = pts[i], B = pts[(i+1)%SIDES];
+      const mx = (A[0]+B[0])*0.5, my = (A[1]+B[1])*0.5;
+      let nx = cx-mx, ny = cy-my;
+      const L = Math.hypot(nx,ny); nx/=L; ny/=L;   // inward normal
+      const d = (b.x-A[0])*nx + (b.y-A[1])*ny;      // signed distance to wall line
+      if(d < b.r){
+        // push out (guarantees containment on convex polygon)
+        b.x += nx*(b.r-d);
+        b.y += ny*(b.r-d);
+        // contact point on wall
+        const cpx = b.x - nx*d, cpy = b.y - ny*d;
+        // wall velocity (rigid rotation about centre)
+        const wvx = -OMEGA*(cpy-cy), wvy = OMEGA*(cpx-cx);
+        // ball surface velocity at contact = v - spin*r*t  (t = perp(n))
+        const tx = -ny, ty = nx;
+        const sx = b.vx - b.spin*b.r*tx - wvx;
+        const sy = b.vy - b.spin*b.r*ty - wvy;
+        const un = sx*nx + sy*ny;
+        if(un < 0){
+          const e = (un > -60) ? 0 : E_WALL;       // kill micro-bounce
+          const jn = -(1+e)*un;                    // unit mass
+          b.vx += nx*jn; b.vy += ny*jn;
+          const ut = sx*tx + sy*ty;
+          let jt = -ut/3.5;                        // includes rotational inertia
+          const cap = MU_WALL*jn;
+          if(jt >  cap) jt =  cap;
+          if(jt < -cap) jt = -cap;
+          b.vx += tx*jt; b.vy += ty*jt;
+          b.spin += -2.5*jt/b.r;
+        }
+      }
+    }
+  }
+
+  // ball vs ball
+  for(let i=0;i<NB;i++){
+    for(let j=i+1;j<NB;j++){
+      const a = balls[i], b = balls[j];
+      const dx = b.x-a.x, dy = b.y-a.y;
+      const dist = Math.hypot(dx,dy);
+      const min = a.r + b.r;
+      if(dist < min && dist > 1e-9){
+        const nx = dx/dist, ny = dy/dist;
+        const pen = min - dist;
+        a.x -= nx*pen*0.5; a.y -= ny*pen*0.5;
+        b.x += nx*pen*0.5; b.y += ny*pen*0.5;
+        const rvx = b.vx-a.vx, rvy = b.vy-a.vy;
+        const vn = rvx*nx + rvy*ny;
+        if(vn < 0){
+          const e = (vn > -40) ? 0 : E_BALL;
+          const jn = -(1+e)*vn*0.5;
+          a.vx -= nx*jn; a.vy -= ny*jn;
+          b.vx += nx*jn; b.vy += ny*jn;
+          const tx = -ny, ty = nx;
+          const vt = rvx*tx + rvy*ty;
+          let jt = -vt/7;                          // effective mass incl. spin
+          const cap = MU_BALL*jn;
+          if(jt >  cap) jt =  cap;
+          if(jt < -cap) jt = -cap;
+          a.vx -= tx*jt; a.vy -= ty*jt;
+          b.vx += tx*jt; b.vy += ty*jt;
+          a.spin += -2.5*jt/a.r;
+          b.spin += -2.5*jt/b.r;
+        }
+      }
+    }
+  }
+
+  // safety clamp: never leave the heptagon
+  for(const b of balls){
+    for(let pass=0; pass<2; pass++){
+      let worst = 0;
+      for(let i=0;i<SIDES;i++){
+        const A = pts[i], B = pts[(i+1)%SIDES];
+        const mx = (A[0]+B[0])*0.5, my = (A[1]+B[1])*0.5;
+        let nx = cx-mx, ny = cy-my;
+        const L = Math.hypot(nx,ny); nx/=L; ny/=L;
+        const d = (b.x-A[0])*nx + (b.y-A[1])*ny;
+        if(d < b.r){ b.x += nx*(b.r-d); b.y += ny*(b.r-d); worst = Math.min(worst, d-b.r); }
+      }
+      if(worst >= -0.01) break;
+    }
+    // speed cap for stability
+    const sp = Math.hypot(b.vx,b.vy);
+    if(sp > VMAX){ b.vx *= VMAX/sp; b.vy *= VMAX/sp; }
+  }
+}
+
+let angle = 0; // unwrapped, keeps counting
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#0d0f1a';
+  ctx.fillRect(0,0,W,H);
+
+  const pts = heptVerts(angle);
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for(let i=1;i<SIDES;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = '#161a2e';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#5a6cff';
+  ctx.stroke();
+  // vertex marker so rotation is visible
+  ctx.beginPath();
+  ctx.arc(pts[0][0], pts[0][1], 5, 0, TAU);
+  ctx.fillStyle = '#9aa5ff';
+  ctx.fill();
+
+  for(const b of balls){
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, TAU);
+    ctx.fillStyle = b.col;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = b.colDark;
+    ctx.stroke();
+    // visible spin: number rotates with the ball
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(b.num), 0, 1);
+    ctx.restore();
+  }
+}
+
+const H_STEP = 1/240;
+let acc = 0;
+let last = performance.now();
+
+function frame(now){
+  let dt = (now - last)/1000;
+  last = now;
+  if(dt > 0.05) dt = 0.05;
+  acc += dt;
+  let steps = 0;
+  while(acc >= H_STEP && steps < 16){
+    substep(H_STEP);
+    acc -= H_STEP;
+    steps++;
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__rig = () => ({
+  cx, cy, R, angle,
+  balls: balls.map(b => ({x: b.x, y: b.y, r: b.r}))
+});
+})();
+</script>
+</body>
+</html>

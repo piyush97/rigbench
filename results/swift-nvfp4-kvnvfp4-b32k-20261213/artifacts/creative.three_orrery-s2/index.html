@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Kepler Solar System</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+  canvas { display: block; }
+</style>
+
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- Renderer / Scene / Camera ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000008);
+
+const camera = new THREE.PerspeciveCamera = null; // placeholder avoided below
+const cam = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+cam.position.set(0, 18, 30);
+scene.add(cam);
+
+const controls = new OrbitControls(cam, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 0, 0);
+
+// ---------- Ambient fill (very dim, so shadows read well) ----------
+scene.add(new THREE.AmbientLight(0x223344, 0.15));
+
+// ---------- Sun ----------
+const sunGeo = new THREE.SphereGeometry(3, 48, 32);
+const sunMat = new THREE.MeshStandardMaterial({
+  color: 0xffcc33,
+  emissive: 0xffaa00,
+  emissiveIntensity: 2.0,
+  roughness: 1,
+  metalness: 0
+});
+const sun = new THREE.Mesh(sunGeo, sunMat);
+sun.position.set(0, 0, 0);
+sun.castShadow = false;
+sun.receiveShadow = false;
+scene.add(sun);
+
+// Sun halo (cheap glow, emissive-look)
+const halo = new THREE.Mesh(
+  new THREE.SphereGeometry(3.6, 32, 24),
+  new THREE.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.18, side: THREE.BackSide })
+);
+scene.add(halo);
+
+// ---------- Point light at the sun, casting shadows ----------
+const sunLight = new THREE.PointLight(0xffffff, 2.5, 0, 2);
+sunLight.position.set(0, 0, 0);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 200;
+sunLight.shadow.bias = -0.002;
+scene.add(sunLight);
+
+// ---------- Planets ----------
+// Order from inside out (as specified): Jupiter, Mercury, Mars, Earth.
+// Kepler III: T = k * r^1.5, innermost (r=6) gets T=4s.
+const K = 4 / Math.pow(6, 1.5); // seconds = K * r^1.5
+
+function makeOrbitRing(radius) {
+  const pts = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineBasicMaterial({ color: 0x335577, transparent: true, opacity: 0.5 });
+  return new THREE.LineLoop(g, m);
+}
+
+const PLANET_DEFS = [
+  { name: 'Jupiter', radius: 6,  size: 1.5, color: 0xd8a56b },
+  { name: 'Mercury', radius: 10, size: 0.6, color: 0x9c9c9c },
+  { name: 'Mars',    radius: 15, size: 0.8, color: 0xd14b28 },
+  { name: 'Earth',   radius: 21, size: 0.85, color: 0x3b6fd1 }
+];
+
+const planets = [];
+for (const def of PLANET_DEFS) {
+  const period = K * Math.pow(def.radius, 1.5); // Kepler's third law
+  const mat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.8, metalness: 0.1 });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.size, 32, 24), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  scene.add(makeOrbitRing(def.radius));
+  planets.push({ ...def, mesh, period });
+}
+
+// ---------- Moon on the second planet (Mercury, index 1) ----------
+const moonCarrier = new THREE.Group();
+const mercury = planets[1];
+mercury.mesh.add(moonCarrier);
+
+const moonMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.9, metalness: 0 });
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 14), moonMat);
+moonMesh.castShadow = true;
+moonMesh.receiveShadow = true;
+moonMesh.position.set(1.4, 0, 0);
+moonCarrier.add(moonMesh);
+// small ring around the moon's orbit relative to the planet
+{
+  const pts = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * 1.4, 0, Math.sin(a) * 1.4));
+  }
+  moonCarrier.add(new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x556688, transparent: true, opacity: 0.5 })
+  ));
+}
+const MOON_PERIOD = 1.0; // seconds
+
+// ---------- Starfield ----------
+{
+  const starCount = 3000;
+  const positions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const r = 400 + Math.random() * 400;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    positions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi);
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: true }));
+  scene.add(stars);
+}
+
+// ---------- Animation (real elapsed time) ----------
+const clock = new THREE.Clock();
+const _v = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime(); // real seconds
+
+  for (const p of planets) {
+    const angle = (2 * Math.PI * t) / p.period;
+    p.mesh.position.set(Math.cos(angle) * p.radius, 0, Math.sin(angle) * p.radius);
+    p.mesh.rotation.y = t * 0.5;
+  }
+  moonCarrier.rotation.y = (2 * Math.PI * t) / MOON_PERIOD;
+
+  sun.rotation.y = t * 0.1;
+  controls.update();
+  renderer.render(scene, cam);
+}
+animate();
+
+// ---------- Test hook ----------
+window.__rig = () => ({
+  sun: sun.getWorldPosition(_v.clone()).toArray(),
+  planets: planets.map(p => ({
+    name: p.name,
+    pos: p.mesh.getWorldPosition(new THREE.Vector3()).toArray()
+  })),
+  moon: moonMesh.getWorldPosition(new THREE.Vector3()).toArray(),
+  shadows: renderer.shadowMap.enabled,
+  triangles: renderer.info.render.triangles
+});
+
+// ---------- Resize ----------
+window.addEventListener('resize', () => {
+  cam.aspect = window.innerWidth / window.innerHeight;
+  cam.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
