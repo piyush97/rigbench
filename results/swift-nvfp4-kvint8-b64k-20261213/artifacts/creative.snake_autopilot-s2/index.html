@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Snake Autopilot</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1117; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { border: 2px solid #2ea043; background: #0a0f14; }
+</style>
+</head>
+<body>
+<canvas id="c" width="384" height="432"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  var N = 16;              // grid size
+  var CELL = 24;           // pixel size per cell
+  var TOP = 48;            // header strip height (score text)
+  var TPS = 30;            // moves per second
+
+  var cv = document.getElementById('c');
+  var ctx = cv.getContext('2d');
+
+  var body, dir, food, score, moves = 0, deaths = 0, alive = true, restartTicks = 0;
+
+  function key(x, y) { return x + ',' + y; }
+
+  function placeFood() {
+    var occ = Object.create(null);
+    for (var i = 0; i < body.length; i++) occ[key(body[i][0], body[i][1])] = 1;
+    var cells = [];
+    for (var y = 0; y < N; y++)
+      for (var x = 0; x < N; x++)
+        if (!occ[key(x, y)]) cells.push([x, y]);
+    food = cells.length ? cells[(Math.random() * cells.length) | 0] : null;
+  }
+
+  function reset() {
+    body = [[3, 8], [2, 8], [1, 8]];
+    dir = [1, 0];
+    score = 0;
+    placeFood();
+    alive = true;
+    restartTicks = 0;
+  }
+
+  // BFS from head to goal; blocked cells ignored except the goal itself.
+  function bfs(start, goal, blocked) {
+    if (start[0] === goal[0] && start[1] === goal[1]) return [];
+    var seen = Object.create(null);
+    seen[key(start[0], start[1])] = 1;
+    var prev = Object.create(null);
+    var q = [start];
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var qi = 0;
+    while (qi < q.length) {
+      var p = q[qi++];
+      for (var i = 0; i < 4; i++) {
+        var nx = p[0] + dirs[i][0], ny = p[1] + dirs[i][1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        var k = key(nx, ny);
+        if (seen[k]) continue;
+        var isGoal = (nx === goal[0] && ny === goal[1]);
+        if (blocked[k] && !isGoal) continue;
+        seen[k] = 1;
+        prev[k] = key(p[0], p[1]);
+        if (isGoal) {
+          var path = [[nx, ny]];
+          var ck = key(p[0], p[1]);
+          while (prev[ck]) {
+            var parts = ck.split(',');
+            path.push([+parts[0], +parts[1]]);
+            ck = prev[ck];
+          }
+          path.reverse();
+          return path;
+        }
+        q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+
+  function chooseDir() {
+    var head = body[0];
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    // Body cells that block movement. The tail cell will vacate this tick,
+    // so exclude the last segment.
+    var blocked = Object.create(null);
+    for (var i = 0; i < body.length - 1; i++) blocked[key(body[i][0], body[i][1])] = 1;
+
+    // 1) Primary: BFS to the food.
+    if (food) {
+      var path = bfs(head, food, blocked);
+      if (path && path.length) {
+        return [path[0][0] - head[0], path[0][1] - head[1]];
+      }
+    }
+
+    // 2) Fallback: follow own tail (safe loop).
+    if (body.length >= 2) {
+      var tail = body[body.length - 1];
+      var b2 = Object.create(null);
+      for (var j = 0; j < body.length - 2; j++) b2[key(body[j][0], body[j][1])] = 1;
+      var p2 = bfs(head, tail, b2);
+      if (p2 && p2.length) {
+        return [p2[0][0] - head[0], p2[0][1] - head[1]];
+      }
+    }
+
+    // 3) Last resort: any move that doesn't hit the (non-tail) body.
+    for (var d = 0; d < 4; d++) {
+      var mx = head[0] + dirs[d][0], my = head[1] + dirs[d][1];
+      if (mx < 0 || my < 0 || mx >= N || my >= N) continue;
+      if (blocked[key(mx, my)]) continue;
+      return dirs[d];
+    }
+    return dirs[0]; // doomed
+  }
+
+  function die() {
+    alive = false;
+    deaths++;
+    restartTicks = 30; // restart after ~1 second
+  }
+
+  function step() {
+    if (!alive) {
+      if (--restartTicks <= 0) reset();
+      return;
+    }
+
+    dir = chooseDir();
+    var head = body[0];
+    var nx = head[0] + dir[0], ny = head[1] + dir[1];
+    moves++;
+
+    // Walls kill.
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) { die(); return; }
+
+    // Body kills, except the current tail cell (it moves away this tick),
+    // unless we're eating — but food never spawns on the body, so a cell
+    // that is food is not body.
+    for (var i = 0; i < body.length - 1; i++) {
+      if (body[i][0] === nx && body[i][1] === ny) { die(); return; }
+    }
+
+    body.unshift([nx, ny]);
+    if (food && nx === food[0] && ny === food[1]) {
+      score++;
+      if (body.length === N * N) { reset(); return; } // board filled: perfect game, restart
+      placeFood();
+    } else {
+      body.pop();
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0a0f14';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // Header / score
+    ctx.fillStyle = '#e6edf3';
+    ctx.font = '16px monospace';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SCORE ' + score, 8, TOP / 2);
+    ctx.fillText('DEATHS ' + deaths, 130, TOP / 2);
+    ctx.fillText('MOVES ' + moves, 262, TOP / 2);
+
+    var oy = TOP;
+
+    // Grid
+    ctx.strokeStyle = '#161f27';
+    ctx.lineWidth = 1;
+    for (var g = 0; g <= N; g++) {
+      ctx.beginPath();
+      ctx.moveTo(0.5, oy + g * CELL + 0.5);
+      ctx.lineTo(N * CELL, oy + g * CELL + 0.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(g * CELL + 0.5, oy + 0.5);
+      ctx.lineTo(g * CELL + 0.5, oy + N * CELL);
+      ctx.stroke();
+    }
+
+    // Food
+    if (food) {
+      ctx.fillStyle = '#f85149';
+      ctx.beginPath();
+      ctx.arc(food[0] * CELL + CELL / 2, oy + food[1] * CELL + CELL / 2, CELL / 2 - 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Snake
+    for (var i = body.length - 1; i >= 0; i--) {
+      var p = body[i];
+      ctx.fillStyle = (i === 0) ? '#3fb950' : '#238636';
+      ctx.fillRect(p[0] * CELL + 1, oy + p[1] * CELL + 1, CELL - 2, CELL - 2);
+    }
+
+    if (!alive) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, oy + N * CELL / 2 - 20, N * CELL, 40);
+      ctx.fillStyle = '#f85149';
+      ctx.font = '20px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('DIED - RESTARTING', N * CELL / 2, oy + N * CELL / 2);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  reset();
+
+  setInterval(function () {
+    step();
+    draw();
+  }, 1000 / TPS);
+  draw();
+
+  // Test rig
+  window.__rig = function () {
+    return {
+      length: body.length,
+      deaths: deaths,
+      moves: moves,
+      food: food ? [food[0], food[1]] : null,
+      head: [body[0][0], body[0][1]],
+      body: body.map(function (p) { return [p[0], p[1]]; })
+    };
+  };
+})();
+</script>
+</body>
+</html>

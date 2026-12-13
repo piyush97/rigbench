@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Autopilot Snake 16x16</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d0f14;display:flex;align-items:center;justify-content:center}
+  canvas{background:#141821;box-shadow:0 0 24px #000;border-radius:6px}
+</style>
+</head>
+<body>
+<canvas id="c" width="480" height="480"></canvas>
+<script>
+(function(){
+  "use strict";
+  const N = 16, CELL = 30, TPS = 30;
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+
+  let body, dir, food, deaths = 0, moves = 0, eaten = 0;
+
+  function occupied(){ return new Set(body.map(p => p[0] + ',' + p[1])); }
+
+  function spawnFood(){
+    const occ = occupied(), free = [];
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++)
+      if(!occ.has(x+','+y)) free.push([x,y]);
+    food = free.length ? free[Math.floor(Math.random()*free.length)] : null;
+  }
+
+  function reset(keepStats){
+    body = [[8,8],[7,8],[6,8]];
+    dir = [1,0];
+    moves = 0;
+    if(!keepStats) eaten = 0;
+    spawnFood();
+  }
+
+  // ---------- autopilot ----------
+  function inB(p){ return p[0]>=0 && p[1]>=0 && p[0]<N && p[1]<N; }
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+  function bfs(start, goal, blocked){
+    const k = p => p[0] + ',' + p[1];
+    if(k(start) === k(goal)) return start;
+    const prev = new Map([[k(start), null]]);
+    const q = [start];
+    while(q.length){
+      const cur = q.shift();
+      for(const d of DIRS){
+        const nx = [cur[0]+d[0], cur[1]+d[1]];
+        if(!inB(nx)) continue;
+        const nk = k(nx);
+        if(prev.has(nk) || blocked.has(nk)) continue;
+        prev.set(nk, k(cur));
+        if(k(nx) === k(goal)){
+          // reconstruct first step
+          let cur2 = nk;
+          while(prev.get(cur2) !== k(start)) cur2 = prev.get(cur2);
+          return cur2.split(',').map(Number);
+        }
+        q.push(nx);
+      }
+    }
+    return null;
+  }
+
+  function dirFrom(from, to){ return [to[0]-from[0], to[1]-from[1]]; }
+
+  function chooseDir(){
+    const head = body[0], tail = body[body.length-1];
+    // blocked = all body cells except the tail tip (which vacates next move)
+    const blocked = new Set();
+    for(let i=0; i<body.length-1; i++) blocked.add(body[i].join(','));
+
+    // primary target: food, fallback: our own tail
+    let primary = null;
+    if(food) primary = bfs(head, food, blocked);
+    if(!primary) primary = bfs(head, tail, blocked);
+
+    // collect safe moves (in bounds, not blocked)
+    const safe = [];
+    for(const d of DIRS){
+      const nh = [head[0]+d[0], head[1]+d[1]];
+      if(!inB(nh)) continue;
+      if(blocked.has(nh.join(','))) continue;
+      safe.push(nh);
+    }
+
+    // keep only moves from which our tail remains reachable (never trap ourselves)
+    const viable = safe.filter(nh => {
+      const eating = food && nh[0]===food[0] && nh[1]===food[1];
+      const nb = [nh].concat(body.slice(0, body.length - (eating ? 0 : 1)));
+      const bs = new Set();
+      for(let i=0; i<nb.length-1; i++) bs.add(nb[i].join(','));
+      return bfs(nh, nb[nb.length-1], bs) !== null;
+    });
+
+    const pool = viable.length ? viable : safe;
+    if(primary){
+      const m = pool.find(p => p[0]===primary[0] && p[1]===primary[1]);
+      if(m) return dirFrom(head, m);
+    }
+    if(pool.length) return dirFrom(head, pool[0]);
+    return dir; // doomed
+  }
+
+  // ---------- game loop ----------
+  function step(){
+    dir = chooseDir();
+    const head = [body[0][0]+dir[0], body[0][1]+dir[1]];
+    const dead = !inB(head) || body.slice(0, body.length-1).some(p => p[0]===head[0] && p[1]===head[1]);
+    if(dead){
+      deaths++;
+      reset(true);
+    } else {
+      body.unshift(head);
+      if(food && head[0]===food[0] && head[1]===food[1]){
+        eaten++;
+        spawnFood();
+      } else {
+        body.pop();
+      }
+      moves++;
+    }
+    draw();
+  }
+
+  // ---------- rendering ----------
+  function draw(){
+    ctx.fillStyle = '#141821';
+    ctx.fillRect(0,0,cv.width,cv.height);
+    // grid
+    ctx.strokeStyle = '#1e2430';
+    ctx.lineWidth = 1;
+    for(let i=0;i<=N;i++){
+      ctx.beginPath(); ctx.moveTo(i*CELL+0.5,0); ctx.lineTo(i*CELL+0.5,cv.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0,i*CELL+0.5); ctx.lineTo(cv.width,i*CELL+0.5); ctx.stroke();
+    }
+    // food
+    if(food){
+      ctx.fillStyle = '#ff4757';
+      ctx.beginPath();
+      ctx.arc(food[0]*CELL+CELL/2, food[1]*CELL+CELL/2, CELL*0.38, 0, Math.PI*2);
+      ctx.fill();
+    }
+    // snake
+    for(let i=0;i<body.length;i++){
+      const p = body[i];
+      ctx.fillStyle = i===0 ? '#7bed9f' : '#2ed573';
+      ctx.fillRect(p[0]*CELL+1, p[1]*CELL+1, CELL-2, CELL-2);
+    }
+    // HUD
+    ctx.fillStyle = '#dfe6ee';
+    ctx.font = '16px monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText('score: ' + eaten, 8, 6);
+    ctx.fillText('len: ' + body.length, 130, 6);
+    ctx.fillText('deaths: ' + deaths, 220, 6);
+    ctx.fillText('moves: ' + moves, 330, 6);
+  }
+
+  // ---------- rig ----------
+  window.__rig = () => ({
+    length: body.length,
+    deaths: deaths,
+    moves: moves,
+    food: [food[0], food[1]],
+    head: [body[0][0], body[0][1]],
+    body: body.map(p => [p[0], p[1]])
+  });
+
+  reset(false);
+  draw();
+  setInterval(step, 1000 / TPS);
+})();
+</script>
+</body>
+</html>
