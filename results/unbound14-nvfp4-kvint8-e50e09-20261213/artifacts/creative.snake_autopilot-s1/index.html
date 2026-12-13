@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Snake Autopilot — 16x16</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#111820; --line:#1d2a36; --txt:#cfe7d6; --acc:#5ef08a; }
+  * { box-sizing: border-box; }
+  html,body { height:100%; margin:0; }
+  body {
+    background: radial-gradient(1200px 700px at 50% 0%, #10202a 0%, var(--bg) 60%);
+    color: var(--txt);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; padding:18px;
+  }
+  h1 { font-size:16px; letter-spacing:.22em; text-transform:uppercase; margin:0; color:var(--acc); }
+  #hud {
+    display:flex; gap:10px; flex-wrap:wrap; justify-content:center;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 12px;
+    font-size:12px; letter-spacing:.08em;
+  }
+  #hud b { color:var(--acc); font-weight:600; }
+  canvas {
+    background:#070b0f; border:1px solid var(--line); border-radius:10px;
+    box-shadow:0 0 0 1px #000 inset, 0 18px 50px rgba(0,0,0,.55);
+    image-rendering: pixelated;
+  }
+  #note { font-size:11px; color:#5f7a6a; letter-spacing:.08em; }
+</style>
+</head>
+<body>
+  <h1>Snake · Autopilot BFS</h1>
+  <div id="hud">
+    <span>SCORE <b id="sScore">0</b></span>
+    <span>LENGTH <b id="sLen">3</b></span>
+    <span>MOVES <b id="sMoves">0</b></span>
+    <span>DEATHS <b id="sDeaths">0</b></span>
+    <span>SPEED <b>30/s</b></span>
+  </div>
+  <canvas id="game" width="480" height="480"></canvas>
+  <div id="note">16×16 grid · autopilot: BFS to food, fallback to tail-chase / max-space move</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- constants ----------
+  var N = 16;                     // grid is 16x16
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var CELL = canvas.width / N;    // 30px cells
+  var STEP_MS = 1000 / 30;        // 30 moves per second
+  var DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+  // ---------- state ----------
+  var snake, dir, food, score, moves, deaths = 0, alive = true, flash = 0, deadAt = 0;
+
+  var elScore = document.getElementById('sScore');
+  var elLen   = document.getElementById('sLen');
+  var elMoves = document.getElementById('sMoves');
+  var elDeaths= document.getElementById('sDeaths');
+
+  function key(x, y) { return y * N + x; }
+  function inB(x, y) { return x >= 0 && y >= 0 && x < N && y < N; }
+
+  function spawnFood() {
+    var occ = {}, free = [], i;
+    for (i = 0; i < snake.length; i++) occ[key(snake[i][0], snake[i][1])] = 1;
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) if (!occ[key(x,y)]) free.push([x,y]);
+    food = free.length ? free[(Math.random() * free.length) | 0] : null;
+  }
+
+  function reset() {
+    snake = [[8,8],[7,8],[6,8]];
+    dir = [1,0];
+    score = 0; moves = 0; alive = true; flash = 0;
+    spawnFood();
+  }
+
+  // ---------- autopilot ----------
+  // BFS over free cells; `blocked` holds body cells that will NOT vacate.
+  function bfs(start, goal, blocked) {
+    if (!goal) return null;
+    if (goal[0] === start[0] && goal[1] === start[1]) return [];
+    var gk = key(goal[0], goal[1]), sk = key(start[0], start[1]);
+    var prev = new Map(), seen = new Set([sk]), q = [start], qi = 0;
+    while (qi < q.length) {
+      var c = q[qi++], ck = key(c[0], c[1]);
+      for (var i = 0; i < 4; i++) {
+        var nx = c[0] + DIRS[i][0], ny = c[1] + DIRS[i][1];
+        if (!inB(nx, ny)) continue;
+        var nk = key(nx, ny);
+        if (seen.has(nk)) continue;
+        if (blocked.has(nk) && nk !== gk) continue;
+        seen.add(nk); prev.set(nk, ck);
+        if (nk === gk) {
+          var path = [], cur = nk;
+          while (cur !== sk) { path.unshift([cur % N, (cur / N) | 0]); cur = prev.get(cur); }
+          return path;
+        }
+        q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+
+  function floodCount(start, blocked) {
+    var seen = new Set([key(start[0], start[1])], ), q = [start], qi = 0, n = 0;
+    while (qi < q.length) {
+      var c = q[qi++]; n++;
+      for (var i = 0; i < 4; i++) {
+        var nx = c[0] + DIRS[i][0], ny = c[1] + DIRS[i][1];
+        if (!inB(nx, ny)) continue;
+        var nk = key(nx, ny);
+        if (seen.has(nk) || blocked.has(nk)) continue;
+        seen.add(nk); q.push([nx, ny]);
+      }
+    }
+    return n;
+  }
+
+  function dirFrom(head, cell) { return [cell[0] - head[0], cell[1] - head[1]]; }
+
+  function autopilot() {
+    var head = snake[0], blocked = new Set();
+    for (var i = 0; i < snake.length - 1; i++) blocked.add(key(snake[i][0], snake[i][1])); // tail vacates
+
+    // 1) straight BFS to food
+    if (food) {
+      var p = bfs(head, food, blocked);
+      if (p && p.length) return dirFrom(head, p[0]);
+    }
+    // 2) fallback: chase the tail (keeps a loop alive)
+    var tail = snake[snake.length - 1];
+    var t = bfs(head, tail, blocked);
+    if (t && t.length) return dirFrom(head, t[0]);
+    // 3) fallback: safest neighbour (max reachable space)
+    var best = null, bestSpace = -1;
+    for (var d = 0; d < 4; d++) {
+      var nx = head[0] + DIRS[d][0], ny = head[1] + DIRS[d][1];
+      if (!inB(nx, ny) || blocked.has(key(nx, ny))) continue;
+      var s = floodCount([nx, ny], blocked);
+      if (s > bestSpace) { bestSpace = s; best = DIRS[d]; }
+    }
+    return best || dir;
+  }
+
+  // ---------- simulation ----------
+  function step() {
+    if (!alive) return;
+    var d = autopilot();
+    dir = d;
+    var head = snake[0];
+    var nx = head[0] + d[0], ny = head[1] + d[1];
+    moves++;
+
+    var hit = false;
+    if (!inB(nx, ny)) hit = true;
+    else for (var i = 0; i < snake.length - 1; i++) if (snake[i][0] === nx && snake[i][1] === ny) { hit = true; break; }
+
+    if (hit) {
+      alive = false; deaths++; flash = 1; deadAt = performance.now();
+      setTimeout(reset, 650);   // auto-restart
+      return;
+    }
+
+    snake.unshift([nx, ny]);
+    if (food && nx === food[0] && ny === food[1]) { score++; spawnFood(); }
+    else snake.pop();
+  }
+
+  // ---------- render ----------
+  function draw() {
+    var x, y;
+    ctx.fillStyle = '#070b0f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = 'rgba(90,140,120,0.10)';
+    ctx.lineWidth = 1;
+    for (x = 1; x < N; x++) { ctx.beginPath(); ctx.moveTo(x*CELL+.5, 0); ctx.lineTo(x*CELL+.5, canvas.height); ctx.stroke(); }
+    for (y = 1; y < N; y++) { ctx.beginPath(); ctx.moveTo(0, y*CELL+.5); ctx.lineTo(canvas.width, y*CELL+.5); ctx.stroke(); }
+
+    if (food) {
+      var fx = food[0]*CELL + CELL/2, fy = food[1]*CELL + CELL/2;
+      ctx.fillStyle = '#ff5b6e';
+      ctx.beginPath(); ctx.arc(fx, fy, CELL*0.30, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,91,110,0.22)';
+      ctx.beginPath(); ctx.arc(fx, fy, CELL*0.46, 0, Math.PI*2); ctx.fill();
+    }
+
+    for (var i = snake.length - 1; i >= 0; i--) {
+      var s = snake[i];
+      var t = snake.length <= 1 ? 1 : i / (snake.length - 1);
+      var g = Math.round(235 - 120 * t), r = Math.round(60 + 20 * t);
+      ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + Math.round(110 - 40*t) + ')';
+      var pad = CELL * 0.09;
+      var px = s[0]*CELL + pad, py = s[1]*CELL + pad, sz = CELL - pad*2, rad = CELL*0.24;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, sz, sz, rad); else ctx.rect(px, py, sz, sz);
+      ctx.fill();
+      if (i === 0) {
+        ctx.fillStyle = '#04120a';
+        var ex = CELL*0.30, ey = CELL*0.30, es = CELL*0.14;
+        var ox = dir[0] * CELL * 0.10, oy = dir[1] * CELL * 0.10;
+        ctx.fillRect(s[0]*CELL + ex + ox, s[1]*CELL + ey + oy, es, es);
+        ctx.fillRect(s[0]*CELL + CELL - ex - es + ox, s[1]*CELL + ey + oy, es, es);
+      }
+    }
+
+    if (!alive) {
+      ctx.fillStyle = 'rgba(255,90,110,' + (0.18 + 0.22 * flash) + ')';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#ffd9df';
+      ctx.font = 'bold 22px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('CRASH · respawning', canvas.width/2, canvas.height/2);
+      ctx.textAlign = 'left';
+    }
+
+    elScore.textContent  = score;
+    elLen.textContent    = snake.length;
+    elMoves.textContent  = moves;
+    elDeaths.textContent = deaths;
+  }
+
+  // ---------- main loop: fixed 30 moves/second ----------
+  var last = performance.now(), acc = 0;
+  function frame(now) {
+    var dt = now - last; last = now;
+    if (dt > 250) dt = 250;
+    acc += dt;
+    var guard = 0;
+    while (acc >= STEP_MS && guard++ < 8) { acc -= STEP_MS; step(); }
+    if (flash > 0) flash = Math.max(0, flash - dt / 650);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- public rig ----------
+  reset();
+  window.__rig = function () {
+    return {
+      length: snake.length,
+      deaths: deaths,
+      moves: moves,
+      food: food ? [food[0], food[1]] : null,
+      head: [snake[0][0], snake[0][1]],
+      body: snake.map(function (p) { return [p[0], p[1]]; })
+    };
+  };
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

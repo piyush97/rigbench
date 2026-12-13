@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Snake — BFS Autopilot (16×16, 30 moves/s)</title>
+<style>
+  :root{
+    --bg:#080c11; --panel:#0d141c; --line:#1b2836; --ink:#c8e0ff; --dim:#6d8299;
+    --acc:#38e08a; --food:#ff5470;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(1200px 700px at 50% -10%,#101a24,#080c11 60%);
+    color:var(--ink); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    display:flex; align-items:center; justify-content:center; padding:18px;
+  }
+  main{display:flex; flex-direction:column; gap:14px; align-items:center}
+  header{width:100%; display:flex; flex-direction:column; gap:10px}
+  h1{
+    margin:0; font-size:15px; letter-spacing:.22em; text-transform:uppercase; color:var(--ink);
+    display:flex; gap:10px; align-items:baseline; justify-content:space-between;
+  }
+  h1 span{color:var(--dim); letter-spacing:.14em; font-size:11px}
+  #hud{
+    display:flex; flex-wrap:wrap; gap:8px; width:100%;
+  }
+  #hud span{
+    flex:1 1 0; min-width:86px; background:var(--panel); border:1px solid var(--line);
+    border-radius:8px; padding:7px 9px; font-size:10px; letter-spacing:.14em; color:var(--dim);
+    display:flex; flex-direction:column; gap:3px;
+  }
+  #hud b{font-size:16px; color:var(--acc); letter-spacing:.04em; font-weight:600}
+  #hud span.death b{color:var(--food)}
+  canvas{
+    background:#0a1017; border:1px solid var(--line); border-radius:10px;
+    box-shadow:0 18px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.02);
+    display:block;
+  }
+  footer{font-size:10px; letter-spacing:.16em; color:var(--dim)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Snake <span>autopilot · bfs → food, fallback tail · 30 moves/s</span></h1>
+    <div id="hud">
+      <span>SCORE<b id="sScore">0</b></span>
+      <span>LENGTH<b id="sLen">3</b></span>
+      <span>MOVES<b id="sMoves">0</b></span>
+      <span class="death">DEATHS<b id="sDeaths">0</b></span>
+    </div>
+  </header>
+  <canvas id="c" width="384" height="384"></canvas>
+  <footer>16 × 16 GRID · AUTO-RESTART ON DEATH</footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------------------------------------------------------------- config */
+  const N = 16;                 // grid cells per side
+  const CELL = 24;              // px per cell
+  const W = N * CELL;
+  const STEP_MS = 1000 / 30;    // 30 moves per second
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  canvas.width = W * dpr;
+  canvas.height = W * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = W + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const elScore = document.getElementById('sScore');
+  const elLen   = document.getElementById('sLen');
+  const elMoves = document.getElementById('sMoves');
+  const elDeaths= document.getElementById('sDeaths');
+
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+  const idx = (x,y) => y * N + x;
+
+  /* ----------------------------------------------------------------- state */
+  let snake, dir, nextDir, food, score, moves, deaths = 0, flash = 0;
+
+  function placeFood() {
+    const occ = new Set(snake.map(p => idx(p[0], p[1])));
+    const free = [];
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++)
+        if (!occ.has(idx(x, y))) free.push([x, y]);
+    food = free.length ? free[(Math.random() * free.length) | 0] : [0, 0];
+  }
+
+  function reset() {
+    snake   = [[8,8],[7,8],[6,8]];
+    dir     = [1,0];
+    nextDir = [1,0];
+    score   = 0;
+    moves   = 0;
+    placeFood();
+  }
+  reset();
+
+  /* -------------------------------------------------------------------- bfs */
+  // blocked: Set of packed cell indices that are impassable.
+  // Returns array of cells [start ... goal] or null.
+  function bfs(start, goal, blocked) {
+    if (start[0] === goal[0] && start[1] === goal[1]) return [start];
+    const seen = new Uint8Array(N * N);
+    const prev = new Int16Array(N * N).fill(-1);
+    const q = [idx(start[0], start[1])];
+    seen[q[0]] = 1;
+    let head = 0, found = false;
+    while (head < q.length && !found) {
+      const cur = q[head++];
+      const cx = cur % N, cy = (cur / N) | 0;
+      for (let i = 0; i < 4; i++) {
+        const nx = cx + DIRS[i][0], ny = cy + DIRS[i][1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const nk = idx(nx, ny);
+        if (seen[nk]) continue;
+        if (blocked.has(nk) && !(nx === goal[0] && ny === goal[1])) continue;
+        seen[nk] = 1; prev[nk] = cur; q.push(nk);
+        if (nx === goal[0] && ny === goal[1]) { found = true; break; }
+      }
+    }
+    if (!found) return null;
+    const path = [];
+    let cur = idx(goal[0], goal[1]);
+    while (cur !== -1) { path.push([cur % N, (cur / N) | 0]); cur = prev[cur]; }
+    path.reverse();
+    return path;
+  }
+
+  /* -------------------------------------------------------------- helpers */
+  // Body cells that block movement (everything but the tail, which vacates).
+  function blockedSet() {
+    const s = new Set();
+    for (let i = 0; i < snake.length - 1; i++) s.add(idx(snake[i][0], snake[i][1]));
+    return s;
+  }
+
+  // Simulate a move and check the resulting position can still reach its tail.
+  function isSafeMove(d) {
+    const nx = snake[0][0] + d[0], ny = snake[0][1] + d[1];
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) return false;
+    const eating = (nx === food[0] && ny === food[1]);
+    const nb = [[nx, ny]];
+    for (let i = 0; i < snake.length - 1; i++) nb.push(snake[i]);
+    if (!eating) nb.pop();
+    const b = new Set();
+    for (let i = 0; i < nb.length - 1; i++) b.add(idx(nb[i][0], nb[i][1]));
+    return bfs([nx, ny], nb[nb.length - 1], b) !== null;
+  }
+
+  // Flood-fill free space from a cell (used as a last-resort tiebreak).
+  function freeSpace(x, y) {
+    const b = blockedSet();
+    if (x < 0 || y < 0 || x >= N || y >= N || b.has(idx(x, y))) return 0;
+    const seen = new Uint8Array(N * N);
+    const q = [idx(x, y)];
+    seen[q[0]] = 1;
+    let n = 0, h = 0;
+    while (h < q.length) {
+      const cur = q[h++]; n++;
+      const cx = cur % N, cy = (cur / N) | 0;
+      for (let i = 0; i < 4; i++) {
+        const nx = cx + DIRS[i][0], ny = cy + DIRS[i][1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const nk = idx(nx, ny);
+        if (seen[nk] || b.has(nk)) continue;
+        seen[nk] = 1; q.push(nk);
+      }
+    }
+    return n;
+  }
+
+  /* ------------------------------------------------------------- autopilot */
+  function setDir(d) {
+    if (snake.length > 1 && d[0] === -dir[0] && d[1] === -dir[1]) return; // no reverse
+    nextDir = d;
+  }
+
+  function autopilot() {
+    const blocked = blockedSet();
+    const hx = snake[0][0], hy = snake[0][1];
+
+    // 1) BFS straight to the food.
+    const toFood = bfs(snake[0], food, blocked);
+    if (toFood && toFood.length > 1) {
+      const d = [toFood[1][0] - hx, toFood[1][1] - hy];
+      if (isSafeMove(d)) { setDir(d); return; }
+    }
+
+    // 2) Fallback: follow the tail (classic survival strategy).
+    const toTail = bfs(snake[0], snake[snake.length - 1], blocked);
+    if (toTail && toTail.length > 1) {
+      const d = [toTail[1][0] - hx, toTail[1][1] - hy];
+      if (isSafeMove(d)) { setDir(d); return; }
+    }
+
+    // 3) Last resort: any safe move, preferring the most open space.
+    let best = null, bestSpace = -1;
+    for (const d of DIRS) {
+      if (!isSafeMove(d)) continue;
+      const s = freeSpace(hx + d[0], hy + d[1]);
+      if (s > bestSpace) { bestSpace = s; best = d; }
+    }
+    if (best) { setDir(best); return; }
+    setDir(dir);
+  }
+
+  /* ------------------------------------------------------------------ step */
+  function step() {
+    dir = nextDir;
+    const nx = snake[0][0] + dir[0];
+    const ny = snake[0][1] + dir[1];
+
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) return die();
+
+    const eating = (nx === food[0] && ny === food[1]);
+    const limit = eating ? snake.length : snake.length - 1; // tail vacates
+    for (let i = 0; i < limit; i++)
+      if (snake[i][0] === nx && snake[i][1] === ny) return die();
+
+    snake.unshift([nx, ny]);
+    if (eating) { score++; placeFood(); } else { snake.pop(); }
+    moves++;
+  }
+
+  function die() {
+    deaths++;
+    flash = 1;
+    reset(); // automatic restart
+  }
+
+  /* ------------------------------------------------------------------ draw */
+  function draw() {
+    ctx.fillStyle = '#0a1017';
+    ctx.fillRect(0, 0, W, W);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < N; i++) {
+      ctx.moveTo(i * CELL + .5, 0); ctx.lineTo(i * CELL + .5, W);
+      ctx.moveTo(0, i * CELL + .5); ctx.lineTo(W, i * CELL + .5);
+    }
+    ctx.stroke();
+
+    // food
+    const fx = food[0] * CELL + CELL / 2, fy = food[1] * CELL + CELL / 2;
+    ctx.save();
+    ctx.shadowColor = '#ff5470'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ff5470';
+    ctx.beginPath(); ctx.arc(fx, fy, CELL * 0.30, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // snake (tail → head so the head paints on top)
+    for (let i = snake.length - 1; i >= 0; i--) {
+      const [x, y] = snake[i];
+      const t = i / Math.max(1, snake.length - 1);
+      const px = x * CELL + 2, py = y * CELL + 2, s = CELL - 4, r = 6;
+      ctx.fillStyle = i === 0
+        ? '#7dffc0'
+        : `rgb(${Math.round(30 + 20 * (1 - t))},${Math.round(150 + 80 * (1 - t))},${Math.round(95 + 40 * (1 - t))})`;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, s, s, r);
+      else ctx.rect(px, py, s, s);
+      ctx.fill();
+      if (i === 0) {
+        ctx.fillStyle = '#04120b';
+        const ex = CELL * 0.20, ey = CELL * 0.20;
+        ctx.beginPath();
+        ctx.arc(px + ex + dir[0] * 2, py + ey + dir[1] * 2, 2.1, 0, Math.PI * 2);
+        ctx.arc(px + s - ex + dir[0] * 2, py + s - ey + dir[1] * 2, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // on-canvas score
+    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillStyle = 'rgba(200,224,255,0.75)';
+    ctx.fillText('SCORE ' + score, 8, 16);
+    ctx.fillStyle = 'rgba(109,130,153,0.75)';
+    ctx.fillText('LEN ' + snake.length + '  MOVES ' + moves + '  DEATHS ' + deaths, 8, W - 8);
+
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(255,84,112,' + (0.30 * flash).toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, W);
+      ctx.fillStyle = 'rgba(255,255,255,' + flash.toFixed(3) + ')';
+      ctx.font = '600 18px ui-monospace, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('RESTARTING', W / 2, W / 2);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  /* ------------------------------------------------------------------ loop */
+  let last = performance.now(), acc = 0;
+  function frame(now) {
+    acc += now - last; last = now;
+    if (acc > 250) acc = 250; // avoid catch-up storms after a stall
+    while (acc >= STEP_MS) {
+      acc -= STEP_MS;
+      autopilot();
+      step();
+    }
+    if (flash > 0) flash = Math.max(0, flash - 0.05);
+    draw();
+    elScore.textContent  = score;
+    elLen.textContent    = snake.length;
+    elMoves.textContent  = moves;
+    elDeaths.textContent = deaths;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ------------------------------------------------------------------- rig */
+  window.__rig = () => ({
+    length: snake.length,
+    deaths: deaths,
+    moves: moves,
+    food: [food[0], food[1]],
+    head: [snake[0][0], snake[0][1]],
+    body: snake.map(p => [p[0], p[1]])
+  });
+})();
+</script>
+</body>
+</html>

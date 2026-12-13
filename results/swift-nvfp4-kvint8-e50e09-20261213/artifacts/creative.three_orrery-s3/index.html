@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8" />
+<title>Glowing Sun Planetary System</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; }
+</style>
+
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- Renderer / scene / camera ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;                 // shadows enabled
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 3000);
+camera.position.set(0, 16, 30);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 0, 0);
+
+// ---------- Sun (emissive material + shadow-casting PointLight) ----------
+const sun = new THREE.Mesh(
+  new THREE.SphereGeometry(2, 48, 32),
+  new THREE.MeshStandardMaterial({
+    color: 0xffcc33,
+    emissive: 0xffaa00,
+    emissiveIntensity: 2.4,
+    roughness: 1
+  })
+);
+sun.position.set(0, 0, 0);
+scene.add(sun);
+
+const sunLight = new THREE.PointLight(0xffffff, 3, 0, 0); // decay 0 -> no falloff, stable lighting
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 300;
+sunLight.shadow.bias = -0.001;
+scene.add(sunLight);
+
+scene.add(new THREE.AmbientLight(0x334466, 0.2)); // faint fill so night sides are visible
+
+// ---------- Planets ----------
+// Listed inside-out: Saturn (innermost), Venus, Earth, Mercury.
+// Kepler's third law: T = T0 * (r / r0)^1.5, with innermost (Saturn) period = 4 s.
+const T0 = 4;
+const defs = [
+  { name: 'Saturn',  r: 6,  size: 0.95, color: 0xd8c56f, ring: true  },
+  { name: 'Venus',   r: 10, size: 0.70, color: 0xe0a955, ring: false },
+  { name: 'Earth',   r: 14, size: 0.75, color: 0x3f7fdb, ring: false },
+  { name: 'Mercury', r: 18, size: 0.55, color: 0x9c8e7e, ring: false }
+];
+const R0 = defs[0].r;
+
+const planets = defs.map((d, i) => {
+  const T = T0 * Math.pow(d.r / R0, 1.5); // Kepler III
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(d.size, 32, 24),
+    new THREE.MeshStandardMaterial({ color: d.color, roughness: 0.85, metalness: 0.05 })
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  if (d.ring) { // decorative Saturn ring
+    const rg = new THREE.Mesh(
+      new THREE.RingGeometry(d.size * 1.35, d.size * 2.1, 64),
+      new THREE.MeshStandardMaterial({ color: 0xb8a06a, side: THREE.DoubleSide, transparent: true, opacity: 0.75, roughness: 0.9 })
+    );
+    rg.rotation.x = Math.PI / 2 - 0.35;
+    rg.castShadow = true;
+    rg.receiveShadow = true;
+    mesh.add(rg);
+  }
+  return { ...d, mesh, T, phase: i * 1.3 };
+});
+
+// ---------- Moon orbiting the second planet (Venus) ----------
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(0.22, 24, 16),
+  new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.95 })
+);
+moon.castShadow = true;
+moon.receiveShadow = true;
+scene.add(moon);
+const MOON_R = 1.7;
+const MOON_T = 1.2;
+
+// small orbit ring for the moon, parented to Venus so it follows
+{
+  const pts = [];
+  for (let i = 0; i <= 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * MOON_R, 0, Math.sin(a) * MOON_R));
+  }
+  const moonRing = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x556677 })
+  );
+  planets[1].mesh.add(moonRing);
+}
+
+// ---------- Orbit rings (XZ plane) ----------
+for (const d of defs) {
+  const pts = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * d.r, 0, Math.sin(a) * d.r));
+  }
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x3a4a5c })
+  ));
+}
+
+// ---------- Starfield ----------
+{
+  const N = 2000;
+  const arr = new Float32Array(N * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    v.randomDirection().multiplyScalar(200 + Math.random() * 500);
+    arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false })));
+}
+
+// ---------- Animation (real elapsed time) ----------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  for (const p of planets) {
+    const a = (t / p.T) * Math.PI * 2 + p.phase;
+    p.mesh.position.set(Math.cos(a) * p.r, 0, Math.sin(a) * p.r); // circular orbit in XZ
+    p.mesh.rotation.y = t * 0.6;
+  }
+
+  const vp = planets[1].mesh.position; // Venus
+  const ma = (t / MOON_T) * Math.PI * 2;
+  moon.position.set(vp.x + Math.cos(ma) * MOON_R, 0, vp.z + Math.sin(ma) * MOON_R);
+
+  sun.rotation.y = t * 0.1;
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Test rig ----------
+window.__rig = () => ({
+  sun: [sun.position.x, sun.position.y, sun.position.z],
+  planets: planets.map(p => ({
+    name: p.name,
+    pos: [p.mesh.position.x, p.mesh.position.y, p.mesh.position.z]
+  })),
+  moon: [moon.position.x, moon.position.y, moon.position.z],
+  shadows: renderer.shadowMap.enabled,
+  triangles: renderer.info.render.triangles
+});
+</script>
+</body>
+</html>

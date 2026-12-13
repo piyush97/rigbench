@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Snake — Autopilot</title>
+<style>
+  body { background:#111; color:#eee; font-family:monospace; display:flex; flex-direction:column; align-items:center; margin:20px; }
+  #hud { font-size:18px; margin-bottom:10px; }
+  canvas { border:2px solid #444; background:#0a0a0a; image-rendering:pixelated; }
+</style>
+</head>
+<body>
+<h1>Snake (Autopilot)</h1>
+<div id="hud"></div>
+<canvas id="c" width="384" height="384"></canvas>
+<script>
+(function () {
+  const N = 16;            // grid size
+  const S = 24;            // pixel size per cell
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('hud');
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+  const key = (x,y) => y * N + x;
+
+  let body, dir, food, score, deaths, moves;
+
+  function reset() {
+    const cy = 8, cx = 3;
+    body = [[cx,cy],[cx-1,cy],[cx-2,cy]];
+    dir = [1,0];
+    score = 0;
+    spawnFood();
+  }
+
+  function spawnFood() {
+    const occ = new Set(body.map(c => key(c[0], c[1])));
+    const free = [];
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++)
+        if (!occ.has(key(x,y))) free.push([x,y]);
+    food = free.length ? free[(Math.random()*free.length)|0] : [-1,-1];
+  }
+
+  function occupied(x, y, ignoreTail) {
+    const end = ignoreTail ? body.length - 1 : body.length;
+    for (let i = 0; i < end; i++)
+      if (body[i][0] === x && body[i][1] === y) return true;
+    return false;
+  }
+
+  // BFS over grid; blocked = set of cell keys. Returns list of cells from
+  // the step after start up to goal (goal cell allowed), or null.
+  function bfs(start, goal, blocked) {
+    if (start[0] === goal[0] && start[1] === goal[1]) return [];
+    const prev = new Map([[key(start[0],start[1]), null]]);
+    const q = [start];
+    let qi = 0;
+    while (qi < q.length) {
+      const c = q[qi++];
+      for (const d of DIRS) {
+        const nx = c[0] + d[0], ny = c[1] + d[1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const k = key(nx, ny);
+        if (prev.has(k) || blocked.has(k)) continue;
+        prev.set(k, key(c[0], c[1]));
+        if (nx === goal[0] && ny === goal[1]) {
+          const path = [];
+          let ck = k;
+          while (prev.get(ck) !== null) {
+            path.push([ck % N, (ck / N) | 0]);
+            ck = prev.get(ck);
+          }
+          path.reverse();
+          return path;
+        }
+        q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+
+  function blockedSet() {
+    const s = new Set();
+    for (let i = 1; i < body.length; i++) s.add(key(body[i][0], body[i][1]));
+    return s;
+  }
+
+  function floodSize(start, blocked) {
+    const seen = new Set([key(start[0], start[1])]);
+    const q = [start];
+    let qi = 0, count = 0;
+    while (qi < q.length) {
+      const c = q[qi++]; count++;
+      for (const d of DIRS) {
+        const nx = c[0]+d[0], ny = c[1]+d[1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const k = key(nx, ny);
+        if (seen.has(k) || blocked.has(k)) continue;
+        seen.add(k);
+        q.push([nx, ny]);
+      }
+    }
+    return count;
+  }
+
+  // Autopilot: BFS to food; fallback BFS to tail; fallback safest move.
+  function chooseDir() {
+    const head = body[0];
+    const blocked = blockedSet(); // excludes head; tail cell is passable (it moves)
+
+    const toFood = bfs(head, food, blocked);
+    if (toFood && toFood.length) {
+      const d = [toFood[0][0] - head[0], toFood[0][1] - head[1]];
+      return d;
+    }
+    const tail = body[body.length - 1];
+    const toTail = bfs(head, tail, blocked);
+    if (toTail && toTail.length) {
+      return [toTail[0][0] - head[0], toTail[0][1] - head[1]];
+    }
+    // No path: pick the safe move leaving the most open space.
+    let best = null, bestSpace = -1;
+    for (const d of DIRS) {
+      const nx = head[0] + d[0], ny = head[1] + d[1];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      if (occupied(nx, ny, false)) continue; // tail moves, but be cautious
+      const sim = new Set(blocked);
+      sim.add(key(head[0], head[1])); // old head stays for one tick
+      const space = floodSize([nx, ny], sim);
+      if (space > bestSpace) { bestSpace = space; best = d; }
+    }
+    if (best) return best;
+    return [-dir[0], -dir[1]]; // last resort: reverse
+  }
+
+  function die() {
+    deaths++;
+    reset();
+  }
+
+  function step() {
+    dir = chooseDir();
+    const head = body[0];
+    const nx = head[0] + dir[0], ny = head[1] + dir[1];
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) { die(); return; }
+    const willGrow = (nx === food[0] && ny === food[1]);
+    const end = willGrow ? body.length : body.length - 1;
+    for (let i = 0; i < end; i++)
+      if (body[i][0] === nx && body[i][1] === ny) { die(); return; }
+    body.unshift([nx, ny]);
+    if (willGrow) { score++; spawnFood(); }
+    else body.pop();
+    moves++;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // faint grid
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < N; i++) {
+      ctx.beginPath(); ctx.moveTo(i*S, 0); ctx.lineTo(i*S, N*S); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i*S); ctx.lineTo(N*S, i*S); ctx.stroke();
+    }
+    // food
+    if (food[0] >= 0) {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(food[0]*S + 2, food[1]*S + 2, S - 4, S - 4);
+    }
+    // snake
+    for (let i = body.length - 1; i >= 0; i--) {
+      const [x, y] = body[i];
+      ctx.fillStyle = i === 0 ? '#a5ff8a' : '#43a047';
+      ctx.fillRect(x*S + 1, y*S + 1, S - 2, S - 2);
+    }
+    hud.textContent = 'Score: ' + score + '  Length: ' + body.length +
+                      '  Deaths: ' + deaths + '  Moves: ' + moves;
+  }
+
+  // state
+  deaths = 0;
+  moves = 0;
+  reset();
+  draw();
+  setInterval(() => { step(); draw(); }, 1000 / 30); // 30 moves per second
+
+  window.__rig = () => ({
+    length: body.length,
+    deaths: deaths,
+    moves: moves,
+    food: [food[0], food[1]],
+    head: [body[0][0], body[0][1]],
+    body: body.map(c => [c[0], c[1]])
+  });
+})();
+</script>
+</body>
+</html>
