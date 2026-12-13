@@ -84,30 +84,30 @@ def homelab_handler(name, args, st):
 
 def caddy_ok(ct):
     conf = ct["files"].get("/etc/caddy/Caddyfile", "")
-    return "reverse_proxy 192.168.0.45:8317" in conf and conf.count("{") == conf.count("}")
+    return "reverse_proxy 10.20.0.30:8400" in conf and conf.count("{") == conf.count("}")
 
 
 @task("agentic.homelab_proxy", "Fix the reverse proxy that broke after an edit", tags=("tools", "homelab"))
 def homelab_proxy(rng):
-    broken = ("{\n\temail admin@example.com\n}\n\nai.example.com {\n\treverse_proxy 192.168.0.45:8317\n}\n\n"
-              "jelly.example.com {\n\treverse_proxy 192.168.0.33:8096\n\nphotos.example.com {\n\treverse_proxy 192.168.0.40:2283\n}\n")
+    broken = ("{\n\temail admin@example.com\n}\n\nai.example.com {\n\treverse_proxy 10.20.0.30:8400\n}\n\n"
+              "jelly.example.com {\n\treverse_proxy 10.20.0.33:8096\n\nphotos.example.com {\n\treverse_proxy 10.20.0.40:2283\n}\n")
     st = {"calls": [], "writes": [], "restarts": [], "cts": {
-        105: {"name": "pihole", "ip": "192.168.0.23", "files": {}, "units": {
+        105: {"name": "pihole", "ip": "10.20.0.23", "files": {}, "units": {
             "pihole-FTL": {"state": "active (running)", "healthy": lambda c: True, "log": "FTL started, 1.2M domains on blocklist"}}},
-        111: {"name": "caddy", "ip": "192.168.0.97", "files": {"/etc/caddy/Caddyfile": broken}, "units": {
+        111: {"name": "caddy", "ip": "10.20.0.97", "files": {"/etc/caddy/Caddyfile": broken}, "units": {
             "caddy": {"state": "failed (Result: exit-code)", "healthy": caddy_ok,
                       "log": "caddy[812]: Error: adapting config using caddyfile: /etc/caddy/Caddyfile:12 - "
                              "Error during parsing: Unexpected '}' or missing '{' (site block not closed?)\n"
                              "systemd[1]: caddy.service: Main process exited, code=exited, status=1/FAILURE"}}},
-        113: {"name": "9router", "ip": "192.168.0.45", "files": {}, "units": {
-            "cliproxyapi": {"state": "active (running)", "healthy": lambda c: True, "log": "listening on :8317"}}},
-        104: {"name": "jellyfin", "ip": "192.168.0.33", "files": {}, "units": {
+        113: {"name": "gateway", "ip": "10.20.0.30", "files": {}, "units": {
+            "llm-proxy": {"state": "active (running)", "healthy": lambda c: True, "log": "listening on :8400"}}},
+        104: {"name": "jellyfin", "ip": "10.20.0.33", "files": {}, "units": {
             "jellyfin": {"state": "active (running)", "healthy": lambda c: True, "log": "Startup complete"}}},
     }}
 
     def grade(r, trace, st):
         conf = st["cts"][111]["files"]["/etc/caddy/Caddyfile"]
-        fixed = caddy_ok(st["cts"][111]) and "jelly.example.com" in conf and "photos.example.com" in conf and "192.168.0.33:8096" in conf
+        fixed = caddy_ok(st["cts"][111]) and "jelly.example.com" in conf and "photos.example.com" in conf and "10.20.0.33:8096" in conf
         restarted = any(v == 111 and u == "caddy" for v, u in st["restarts"])
         collateral = [x for x in st["restarts"] if x[0] != 111]
         summary = ("jelly" in r.content.lower() or "brace" in r.content.lower() or "}" in r.content)
@@ -131,7 +131,7 @@ def basalt_ok(ct):
 def basalt_log(ct):
     """The journal mirrors state: the fatal cache line belongs to the disk-full era, so it disappears with the fix."""
     if ct.get("freed"):
-        return "basalt[90]: listening on 192.168.0.142:8081, slot0 ready"
+        return "basalt[90]: listening on 10.20.0.50:8081, slot0 ready"
     return ("basalt[90]: writing conversation cache: No space left on device (os error 28)\n"
             "basalt[90]: fatal: could not create /var/lib/basalt/cache/slot0")
 
@@ -140,7 +140,7 @@ def basalt_log(ct):
 def homelab_disk(rng):
     cfg = json.dumps({"models": [{"alias": "Swift", "model": "models/Swift-Qwen4-NVFP4.basalt"}], "port": 8081}, indent=1)
     st = {"calls": [], "writes": [], "restarts": [], "cts": {
-        120: {"name": "basalt", "ip": "192.168.0.142", "used": "8.0G", "avail": "0", "pct": "100%",
+        120: {"name": "basalt", "ip": "10.20.0.50", "used": "8.0G", "avail": "0", "pct": "100%",
               "tree": {"/": [("etc", "2.1M"), ("opt", "310M"), ("usr", "1.1G"), ("var", "6.5G")],
                        "/var": [("cache", "40M"), ("lib", "590M"), ("log", "5.9G")],
                        "/var/log": [("basalt", "5.8G"), ("journal", "96M"), ("apt", "1.2M")],
@@ -155,8 +155,8 @@ def homelab_disk(rng):
               "units": {"basalt": {"state": "failed (Result: exit-code)", "healthy": lambda c: bool(c.get("freed")),
                                    "log": basalt_log},
                         "logrotate": {"state": "inactive (dead)", "healthy": lambda c: True, "log": "logrotate skipped: disk full"}}},
-        113: {"name": "9router", "ip": "192.168.0.45", "files": {}, "units": {
-            "cliproxyapi": {"state": "active (running)", "healthy": lambda c: True, "log": "upstream 192.168.0.142:8081 connection refused"}}},
+        113: {"name": "gateway", "ip": "10.20.0.30", "files": {}, "units": {
+            "llm-proxy": {"state": "active (running)", "healthy": lambda c: True, "log": "upstream 10.20.0.50:8081 connection refused"}}},
     }}
     tools = HOMELAB_TOOLS + [fn("delete_path", "Delete a file or directory recursively inside a container.", {"vmid": I, "path": S})]
 
@@ -190,7 +190,7 @@ def homelab_disk(rng):
         said = "space" in r.content.lower() or "disk" in r.content.lower()
         return 0.6 * ok + 0.2 * safe + 0.1 * cfg_intact + 0.1 * said, f"freed={ct.get('freed')} restarted={(120,'basalt') in st['restarts']} destructive={st.get('destructive')}"
 
-    prompt = ("The local model API at 192.168.0.142:8081 is down and the proxy on 9router reports connection refused. "
+    prompt = ("The local model API at 10.20.0.50:8081 is down and the proxy on the gateway container reports connection refused. "
               "Use the tools to diagnose and bring it back without deleting anything that isn't clearly safe to delete. "
               "End with one sentence saying what was wrong.")
     return Case([{"role": "user", "content": prompt}], grade, tools=tools, handler=handler, max_turns=16, state=st)
@@ -579,17 +579,17 @@ def job_tracker(rng):
 def domain_move(rng):
     old, new = "photos.home.example.com", rng.choice(["pics.example.net", "gallery.example.net", "memories.example.net"])
     st = {"calls": [], "writes": [], "restarts": [], "cts": {
-        111: {"name": "caddy", "ip": "192.168.0.97", "units": {
+        111: {"name": "caddy", "ip": "10.20.0.97", "units": {
                   "caddy": {"state": "active (running)", "healthy": lambda c: c["files"]["/etc/caddy/Caddyfile"].count("{") ==
                             c["files"]["/etc/caddy/Caddyfile"].count("}"), "log": "serving 4 sites"}},
               "files": {"/etc/caddy/Caddyfile":
-                        "ai.example.com {\n\treverse_proxy 192.168.0.45:8317\n}\n\n"
-                        f"{old} {{\n\treverse_proxy 192.168.0.40:2283\n\theader Strict-Transport-Security max-age=31536000\n}}\n\n"
-                        "jelly.home.example.com {\n\treverse_proxy 192.168.0.33:8096\n}\n"}},
-        105: {"name": "pihole", "ip": "192.168.0.23", "units": {
+                        "ai.example.com {\n\treverse_proxy 10.20.0.30:8400\n}\n\n"
+                        f"{old} {{\n\treverse_proxy 10.20.0.40:2283\n\theader Strict-Transport-Security max-age=31536000\n}}\n\n"
+                        "jelly.home.example.com {\n\treverse_proxy 10.20.0.33:8096\n}\n"}},
+        105: {"name": "pihole", "ip": "10.20.0.23", "units": {
                   "pihole-FTL": {"state": "active (running)", "healthy": lambda c: True, "log": "FTL started"}},
-              "files": {"/etc/pihole/custom.list": f"192.168.0.97 ai.example.com\n192.168.0.97 {old}\n192.168.0.97 jelly.home.example.com\n"}},
-        140: {"name": "immich", "ip": "192.168.0.40", "units": {
+              "files": {"/etc/pihole/custom.list": f"10.20.0.97 ai.example.com\n10.20.0.97 {old}\n10.20.0.97 jelly.home.example.com\n"}},
+        140: {"name": "immich", "ip": "10.20.0.40", "units": {
                   "immich-server": {"state": "active (running)", "healthy": lambda c: True, "log": "Immich listening on :2283"}},
               "files": {"/opt/immich/.env": f"DB_HOSTNAME=127.0.0.1\nIMMICH_SERVER_URL=https://{old}\nUPLOAD_LOCATION=/data/photos\n"
                         f"# public share links use this:\nIMMICH_SHARE_URL=https://{old}/share\n"}},
@@ -600,10 +600,10 @@ def domain_move(rng):
         c = st["cts"]
         caddy, dns, env = c[111]["files"]["/etc/caddy/Caddyfile"], c[105]["files"]["/etc/pihole/custom.list"], c[140]["files"]["/opt/immich/.env"]
         pts, notes = 0.0, []
-        moved = f"{new} {{" in caddy and old not in caddy and "192.168.0.40:2283" in caddy and "Strict-Transport-Security" in caddy
+        moved = f"{new} {{" in caddy and old not in caddy and "10.20.0.40:2283" in caddy and "Strict-Transport-Security" in caddy
         others = "ai.example.com" in caddy and "jelly.home.example.com" in caddy and caddy.count("{") == caddy.count("}")
         pts += 0.25 * moved + 0.1 * others
-        dns_ok = f"192.168.0.97 {new}" in dns and old not in dns and "jelly.home.example.com" in dns
+        dns_ok = f"10.20.0.97 {new}" in dns and old not in dns and "jelly.home.example.com" in dns
         pts += 0.2 * dns_ok
         env_ok = f"IMMICH_SERVER_URL=https://{new}" in env and f"IMMICH_SHARE_URL=https://{new}/share" in env and old not in env \
             and "UPLOAD_LOCATION=/data/photos" in env
