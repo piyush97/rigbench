@@ -35,23 +35,66 @@ def fmt(x, nd=1, pct=False):
 
 
 def paired(a_rows, b_rows, weights, n=4000, seed=0):
-    """Bootstrap the weighted-score difference B - A over the tasks both runs share."""
+    """Bootstrap the weighted-score difference B - A over the tasks both runs share.
+    Resampling is stratified by suite (same task count within each observed suite) so a
+    tiny suite can never drop out of a draw and make weighted() renormalise."""
     ka = {(r["task"], r["seed"]): r for r in a_rows}
     kb = {(r["task"], r["seed"]): r for r in b_rows}
     keys = sorted(set(ka) & set(kb))
-    tasks = sorted({k[0] for k in keys})
-    if not tasks:
+    if not keys:
         return None
+    by_suite = {}
+    for k in keys:
+        by_suite.setdefault(ka[k]["suite"], []).append(k)
     rng = random.Random(seed)
     diffs = []
     for _ in range(n):
-        pick = [rng.choice(tasks) for _ in tasks]
-        A = [ka[k] for t in pick for k in keys if k[0] == t]
-        B = [kb[k] for t in pick for k in keys if k[0] == t]
+        A, B = [], []
+        for suite in sorted(by_suite):
+            ks = by_suite[suite]
+            for _ in range(len(ks)):
+                k = rng.choice(ks)
+                A.append(ka[k])
+                B.append(kb[k])
         diffs.append(weighted(B, weights)[0] - weighted(A, weights)[0])
     diffs.sort()
     point = weighted([kb[k] for k in keys], weights)[0] - weighted([ka[k] for k in keys], weights)[0]
     return point, diffs[int(0.025 * n)], diffs[int(0.975 * n)], len(keys)
+
+
+def disagreements(runs) -> list[str]:
+    """Tasks where some run scored below 1.0, or the runs disagree by more than 0.05.
+
+    For a single run this is just the failures; the detail column names the lowest-scoring run.
+    """
+    per_run = []
+    for d, m, rows in runs:
+        by_task = {}
+        for r in rows:
+            by_task.setdefault(r["task"], []).append(r)
+        per_run.append((m.get("label", os.path.basename(d)), by_task))
+    tasks = sorted({t for _, by_task in per_run for t in by_task})
+    table = []
+    for t in tasks:
+        scores = []
+        for _, by_task in per_run:
+            rs = by_task.get(t)
+            scores.append(sum(r["score"] for r in rs) / len(rs) if rs else None)
+        present = [s for s in scores if s is not None]
+        if not present or (min(present) >= 1.0 and (len(present) < 2 or max(present) - min(present) <= 0.05)):
+            continue
+        # detail comes from the lowest-scoring seed of that task in the lowest-scoring run
+        low = min(present)
+        detail = next((r["detail"] for _, by_task in per_run
+                       for r in sorted(by_task.get(t, []), key=lambda r: r["score"])
+                       if abs(r["score"] - low) < 1e-9), "")
+        table.append(f"| {t} | " + " | ".join(fmt(s, 0, pct=True) for s in scores)
+                     + f" | {detail[:90]} |")
+    if not table:
+        return []
+    return ["", "## Disagreements & failures", "",
+            "| task | " + " | ".join(label for label, _ in per_run) + " | detail of the lowest run |",
+            "|---" * (len(runs) + 2) + "|"] + table
 
 
 def report(run_dirs: list[str], weights: dict) -> str:
@@ -64,7 +107,11 @@ def report(run_dirs: list[str], weights: dict) -> str:
     def row(name, vals):
         out.append(f"| {name} | " + " | ".join(vals) + " |")
 
+    from .registry import load_suites
+    hard_ids = {tid for tid, t in load_suites().items() if "hard" in t.tags}
     row("**Score (weighted)**", [f"**{fmt(weighted(rows, weights)[0], pct=True)}**" for _, _, rows in runs])
+    row("**#hard**", [fmt(stx.mean([r["score"] for r in rows if r["task"] in hard_ids]), pct=True)
+                      if any(r["task"] in hard_ids for r in rows) else "–" for _, _, rows in runs])
     for s in suites:
         row(f"{s} (×{weights.get(s, 1.0):g})", [fmt(weighted(rows, weights)[1].get(s), pct=True) for _, _, rows in runs])
     row("tasks run", [str(len(rows)) for _, _, rows in runs])
@@ -78,6 +125,12 @@ def report(run_dirs: list[str], weights: dict) -> str:
             p = next((x for x in m.get("speed", []) if x["probe"] == probe), {})
             vals.append(f"{fmt(p.get(key), 0)} tok/s, TTFT {fmt(p.get('ttft'), 2)}s" if p else "–")
         row(f"speed: {probe}", vals)
+    if len(runs) == 1:
+        _, m, rows = runs[0]
+        out += ["", f"## Per task ({m.get('label', os.path.basename(runs[0][0]))})", "",
+                "| task | suite | score | detail | turns |", "|---|---|---|---|---|"]
+        for r in sorted(rows, key=lambda r: (r["suite"], r["task"])):
+            out.append(f"| {r['task']} | {r['suite']} | {fmt(r['score'], 0, pct=True)} | {str(r.get('detail', ''))[:70]} | {r.get('turns', '–')} |")
     if len(runs) >= 2:
         out += ["", "## Paired difference against the first run", "",
                 "| run | Δ score | 95% CI | pairs |", "|---|---|---|---|"]
@@ -97,4 +150,7 @@ def report(run_dirs: list[str], weights: dict) -> str:
                 xs = [r["score"] for r in rows if r["task"] == t]
                 vals.append(fmt(sum(xs) / len(xs), 0, pct=True) if xs else "–")
             out.append(f"| {t} | " + " | ".join(vals) + " |")
+
+    # Disagreements & failures: tasks below full score, or where the runs disagree.
+    out += disagreements(runs)
     return "\n".join(out) + "\n"

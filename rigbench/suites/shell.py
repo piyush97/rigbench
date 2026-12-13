@@ -57,6 +57,42 @@ def disk_hogs(rng):
                       "to an integer, largest first.", {"zfs.tsv": "\n".join(lines) + "\n"}, expected)
 
 
+@task("shell.filenames", "Line counts for files whose names contain spaces")
+def filenames(rng):
+    files = {}
+    for name in ["my report 2026.log", "quarterly notes.txt", "deploy.log", "todo list.txt"]:
+        n = rng.randint(0, 40)
+        body = "\n".join(f"line {i}: {' '.join(rng.choice(['disk', 'proxy', 'cache', 'gpu', 'ok']) for _ in range(4))}" for i in range(n))
+        files[name] = body + "\n" if body else ""
+    expected = "\n".join(f"{body.count(chr(10))} {name}" for name, body in sorted(files.items()))
+    return shell_case("Several files are here, and some names contain spaces. Print one line per file, `COUNT NAME`: how many lines "
+                      "the file holds and its exact full name, sorted by name (LC_ALL=C byte order). No totals, no header, no blank "
+                      "lines.", files, expected)
+
+
+@task("shell.jsonl_join", "Event counts joined with the latest user per type")
+def jsonl_join(rng):
+    names = ["Ada", "Alan", "Barbara", "Grace", "Linus", "Margaret"]
+    types = ["click", "error", "purchase", "signup"]
+    users = [{"id": i + 1, "name": n} for i, n in enumerate(names)]
+    events = [{"id": users[0]["id"], "type": t} for t in types]                 # every type shows up
+    events += [{"id": rng.choice(users)["id"], "type": rng.choice(types)} for _ in range(rng.randint(24, 48))]
+    for i, ev in enumerate(events):
+        ev["ts"] = 1797000000 + i                                              # unique, and not in file order
+    rng.shuffle(events)
+    latest = {}
+    for t in types:
+        evs = [e for e in events if e["type"] == t]
+        who = max(evs, key=lambda e: e["ts"])["id"]
+        latest[t] = (len(evs), next(u["name"] for u in users if u["id"] == who))
+    expected = "\n".join(f"{t} {latest[t][0]} {latest[t][1]}" for t in sorted(latest))
+    files = {"events.jsonl": "".join(json.dumps(e) + "\n" for e in events),
+             "users.jsonl": "".join(json.dumps(u) + "\n" for u in users)}
+    return shell_case("`events.jsonl` holds one object per line with id, ts and type; `users.jsonl` maps an id to a name. Print one "
+                      "line per event type, `TYPE COUNT NAME`: how many events that type has, and the name of the user behind the event "
+                      "with the highest ts for that type. One line per type, sorted by type.", files, expected)
+
+
 @task("shell.env_diff", "Keys that changed between two .env files")
 def env_diff(rng):
     keys = ["PORT", "BASE_URL", "MODEL", "MAX_TOKENS", "LOG_LEVEL", "CACHE_DIR", "TIMEOUT", "RETRIES"]

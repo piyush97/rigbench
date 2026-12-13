@@ -253,8 +253,10 @@ data = open("rig.gif", "rb").read()
 assert data[:6] == b"GIF89a", "not GIF89a"
 w, h, flags = struct.unpack("<HHB", data[6:11])
 assert (w, h) == (W, H), f"size {w}x{h}"
+bg_idx = data[11]  # logical screen descriptor's background colour index (byte 10 counting from 0)
 pos = 13 + (3 * 2 ** ((flags & 7) + 1) if flags & 0x80 else 0)
 gct = data[13:pos] if flags & 0x80 else b""
+bg = tuple(gct[3 * bg_idx:3 * bg_idx + 3]) if flags & 0x80 and 3 * bg_idx + 2 < len(gct) else (0, 0, 0)
 frames, loop, delays = [], False, []
 
 def lzw(min_size, sub):
@@ -280,12 +282,20 @@ def lzw(min_size, sub):
     return out
 
 canvas = None
+pending = None  # (disposal, rect, pre-frame canvas copy) of the frame just rendered
+dispose, transp = 0, None
 while pos < len(data):
     b = data[pos]
     if b == 0x3B: break
     if b == 0x21:
         label = data[pos + 1]; pos += 2
-        if label == 0xF9: delays.append(struct.unpack("<H", data[pos + 2:pos + 4])[0])
+        if label == 0xF9:
+            # after 21 F9 the next byte is the payload size (04), so pos points at it:
+            # packed = pos+1, delay = pos+2..pos+4, transparent index = pos+4
+            delays.append(struct.unpack("<H", data[pos + 2:pos + 4])[0])
+            packed = data[pos + 1]
+            dispose = (packed >> 2) & 3
+            transp = data[pos + 4] if packed & 1 else None
         while data[pos]:
             if label == 0xFF and data[pos + 1:pos + 12] == b"NETSCAPE2.0": loop = True
             pos += data[pos] + 1
@@ -301,16 +311,30 @@ while pos < len(data):
         pos += 1
         idx = lzw(min_size, sub)
         assert len(idx) >= fw * fh, f"frame {len(frames)} short {len(idx)} < {fw*fh}"
-        if canvas is None: canvas = [[(0, 0, 0)] * W for _ in range(H)]
+        if canvas is None: canvas = [[bg] * W for _ in range(H)]
+        if pending is not None:  # dispose the previous frame's rect before painting this one
+            pd, (px, py, pw, ph), snap = pending; pending = None
+            if pd == 2:
+                for j in range(py, py + ph):
+                    for i in range(px, px + pw): canvas[j][i] = bg
+            elif pd == 3 and snap is not None:
+                # disposal 3 = restore to previous: snap is the exact pre-frame canvas copy, so this is exact, not an approximation
+                for j in range(py, py + ph):
+                    for i in range(px, px + pw): canvas[j][i] = snap[j][i]
+            # disposal 0 (unspecified) / 1 (leave as is): do nothing
+        snap = [row[:] for row in canvas] if dispose == 3 else None
         for j in range(fh):
             for i in range(fw):
                 c = idx[j * fw + i]
+                if c == transp: continue  # transparent pixels do not overwrite the canvas
                 canvas[y + j][x + i] = tuple(pal[3 * c:3 * c + 3])
-        frames.append([row[:] for row in canvas]); continue
+        frames.append([row[:] for row in canvas])
+        pending = (dispose, (x, y, fw, fh), snap)
+        dispose, transp = 0, None  # frames without a GCE fall back to the defaults
+        continue
     raise AssertionError(f"bad block 0x{b:02x} at {pos}")
 assert len(frames) >= N, f"{len(frames)} frames"
 assert loop, "no NETSCAPE loop"
-bg = frames[0][0][0]
 def centroid(f):
     pts = [(i, j) for j in range(H) for i in range(W) if f[j][i] != bg]
     assert pts, "empty frame"
