@@ -1,4 +1,4 @@
-"""rigbench command line: `python -m rigbench run ...`, `python -m rigbench report RUN [RUN ...]`, `python -m rigbench gallery RUN ...`, `python -m rigbench list`."""
+"""rigbench command line: `python -m rigbench run ...`, `python -m rigbench report RUN [RUN ...]`, `python -m rigbench gallery RUN ...`, `python -m rigbench list`, `python -m rigbench dashboard`."""
 from __future__ import annotations
 
 import argparse
@@ -138,12 +138,23 @@ def main(argv=None):
     ga.add_argument("runs", nargs="+")
     ga.add_argument("--write", default=os.path.join(HERE, "results", "gallery.html"))
     sub.add_parser("list", help="list the tasks")
+    db = sub.add_parser("dashboard", help="build the dashboard data and serve it on localhost")
+    db.add_argument("--port", type=int, default=8765)
+    db.add_argument("--profile", default="piyush")
+    db.add_argument("--build-only", action="store_true", help="write dashboard/data and exit")
+    db.add_argument("--no-open", action="store_true", help="don't open a browser")
     a = ap.parse_args(argv)
 
     tasks = load_suites()
     if a.cmd == "list":
         for t in sorted(tasks.values(), key=lambda t: t.id):
             print(f"{t.id:28s} {t.title}  {' '.join('#' + x for x in t.tags)}")
+        return
+    if a.cmd == "dashboard":
+        from .dashboard import build, serve
+        print(f"wrote {build(profile_name=a.profile)}")
+        if not a.build_only:
+            serve(a.port, open_browser=not a.no_open)
         return
     if a.cmd == "regrade":
         from .registry import Reply, rng_for

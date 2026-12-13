@@ -70,6 +70,31 @@ Runs resume if interrupted. Each run writes `results/<label>-<time>/meta.json` (
 `results.jsonl` (one line per attempt with the score, the grader's reason, token counts, timings, the final answer and the
 tool trace), so any score can be audited.
 
+## Dashboard
+
+```
+python3 -m rigbench dashboard          # builds dashboard/data and opens http://127.0.0.1:8765/dashboard/
+```
+
+Pick up to six runs and a baseline. The page shows:
+
+- **Is it better?** The weighted-score difference against the baseline with the same paired bootstrap interval as
+  `report`, and a plain verdict: better, worse, or no clear difference.
+- **Scores by suite and speed**, side by side with the change against the baseline.
+- **Every task as a heatmap.** The colour deepens with how far a task fell short, so failures stand out and a perfect
+  score stays quiet. Filter to disagreements or imperfect tasks, search the grader's reasons, or switch the cells to the
+  change against the baseline.
+- **Every attempt.** Open a cell to read the answer, the thinking, the tool calls, the screenshot and the prompt for
+  each seed, and to switch to another run's answer to the same task.
+
+Graders can be wrong, so you can overrule them. On any attempt, mark the grader right or say it should have passed or
+failed. Turn on **Apply my verdicts** and every score, interval and cell uses your verdicts instead. They're kept in
+the browser. **Export verdicts** downloads them; commit the file as `reviews/verdicts.json` and the next build loads it
+for everyone. The URL holds the selected runs and any open attempt, so a link takes someone straight to a failure.
+
+`--build-only` writes the data without serving it. The page has no dependencies and no build step, and it follows your
+system's light or dark setting.
+
 ## Adding a task
 
 ```python
