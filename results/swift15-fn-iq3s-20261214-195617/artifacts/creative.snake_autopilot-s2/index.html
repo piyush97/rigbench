@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake Autopilot 16x16</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #05070c;
+    color: #e8f1ff;
+    font-family: system-ui, monospace;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    background: #090b12;
+    border: 1px solid #23314a;
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.55);
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+(() => {
+  const SIZE = 16;
+  const CELLS = SIZE * SIZE;
+  const CELL = 32;
+  const TOP = 80;
+  const START_LENGTH = 3;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  canvas.width = SIZE * CELL;
+  canvas.height = SIZE * CELL + TOP;
+
+  function idx(x, y) { return y * SIZE + x; }
+  function xy(i) { return [i % SIZE, (i / SIZE) | 0]; }
+
+  function forEachNeighbor(cur, visit) {
+    const x = cur % SIZE;
+    const y = (cur / SIZE) | 0;
+    let n;
+    if (x > 0)        { n = cur - 1;     if (visit(n)) return; }
+    if (x < SIZE - 1) { n = cur + 1;     if (visit(n)) return; }
+    if (y > 0)        { n = cur - SIZE;  if (visit(n)) return; }
+    if (y < SIZE - 1) { n = cur + SIZE;  if (visit(n)) return; }
+  }
+
+  function makeBlocked(bodyArr, excludeTail = false) {
+    const blocked = new Uint8Array(CELLS);
+    for (let i = 0; i < bodyArr.length; i++) {
+      if (excludeTail && i === bodyArr.length - 1) continue;
+      blocked[bodyArr[i]] = 1;
+    }
+    return blocked;
+  }
+
+  function pathExists(start, target, blocked) {
+    if (start === target) return true;
+    const visited = new Uint8Array(CELLS);
+    const q = new Int16Array(CELLS);
+    let front = 0, back = 0;
+    visited[start] = 1;
+    q[back++] = start;
+
+    while (front < back) {
+      const cur = q[front++];
+      let found = false;
+      forEachNeighbor(cur, (n) => {
+        if (n === target) return (found = true);
+        if (blocked[n] || visited[n]) return false;
+        visited[n] = 1;
+        q[back++] = n;
+        return false;
+      });
+      if (found) return true;
+    }
+    return false;
+  }
+
+  function bfsDistance(start, target, blocked) {
+    if (start === target) return 0;
+    const dist = new Int16Array(CELLS).fill(-1);
+    const q = new Int16Array(CELLS);
+    let front = 0, back = 0;
+    dist[start] = 0;
+    q[back++] = start;
+
+    while (front < back) {
+      const cur = q[front++];
+      const nd = dist[cur] + 1;
+      let found = -1;
+      forEachNeighbor(cur, (n) => {
+        if (n === target) return (found = nd);
+        if (blocked[n] || dist[n] !== -1) return false;
+        dist[n] = nd;
+        q[back++] = n;
+        return false;
+      });
+      if (found !== -1) return found;
+    }
+    return -1;
+  }
+
+  function bfsFirstStep(start, target, blocked) {
+    if (start === target) return start;
+    const prev = new Int16Array(CELLS).fill(-1);
+    const visited = new Uint8Array(CELLS);
+    const q = new Int16Array(CELLS);
+    let front = 0, back = 0;
+    visited[start] = 1;
+    q[back++] = start;
+
+    while (front < back) {
+      const cur = q[front++];
+      let found = -1;
+      forEachNeighbor(cur, (n) => {
+        if (n === target) {
+          prev[n] = cur;
+          let c = n;
+          while (prev[c] !== start) c = prev[c];
+          found = c;
+          return true;
+        }
+        if (blocked[n] || visited[n]) return false;
+        visited[n] = 1;
+        prev[n] = cur;
+        q[back++] = n;
+        return false;
+      });
+      if (found !== -1) return found;
+    }
+    return -1;
+  }
+
+  function floodArea(start, target, blocked) {
+    if (start === target) return 1;
+    const visited = new Uint8Array(CELLS);
+    const q = new Int16Array(CELLS);
+    let front = 0, back = 0;
+    let count = 1;
+    visited[start] = 1;
+    q[back++] = start;
+
+    while (front < back) {
+      const cur = q[front++];
+      forEachNeighbor(cur, (n) => {
+        if (n === target) {
+          if (!visited[n]) {
+            visited[n] = 1;
+            count++;
+          }
+          return false;
+        }
+        if (blocked[n] || visited[n]) return false;
+        visited[n] = 1;
+        count++;
+        q[back++] = n;
+        return false;
+      });
+    }
+    return count;
+  }
+
+  let body = [idx(8, 8), idx(8, 7), idx(8, 6)];
+  let food = -1;
+  let deaths = 0;
+  let moves = 0;
+
+  function spawnFood() {
+    const blocked = makeBlocked(body, false);
+    const free = [];
+    for (let i = 0; i < CELLS; i++) {
+      if (!blocked[i]) free.push(i);
+    }
+    if (free.length === 0) {
+      food = -1;
+      return;
+    }
+    food = free[(Math.random() * free.length) | 0];
+  }
+
+  function reset() {
+    body = [idx(8, 8), idx(8, 7), idx(8, 6)];
+    spawnFood();
+  }
+
+  function simulateMove(nidx) {
+    const eats = (nidx === food);
+    const newBody = [];
+    newBody.push(nidx);
+
+    if (eats) {
+      for (let i = 0; i < body.length; i++) newBody.push(body[i]);
+    } else {
+      for (let i = 0; i < body.length - 1; i++) newBody.push(body[i]);
+    }
+
+    const newTail = newBody[newBody.length - 1];
+
+    const blocked = makeBlocked(newBody, false);
+    blocked[newTail] = 0;
+
+    const tailReach = pathExists(nidx, newTail, blocked);
+    const area = floodArea(nidx, newTail, blocked);
+
+    const blockedFood = makeBlocked(newBody, true);
+    if (food >= 0) blockedFood[food] = 0;
+
+    const dist = food >= 0 ? bfsDistance(nidx, food, blockedFood) : 9999;
+
+    return {
+      nidx,
+      eats,
+      tailReach,
+      area,
+      dist: dist < 0 ? 9999 : dist
+    };
+  }
+
+  function chooseMove() {
+    const head = body[0];
+    const tail = body[body.length - 1];
+    const blockedAll = makeBlocked(body, false);
+
+    const safe = [];
+    const test = (nidx) => {
+      if (blockedAll[nidx] && !(nidx === tail && nidx !== food)) return;
+      safe.push(nidx);
+    };
+
+    const x = head % SIZE;
+    const y = (head / SIZE) | 0;
+
+    if (x > 0)        test(head - 1);
+    if (x < SIZE - 1) test(head + 1);
+    if (y > 0)        test(head - SIZE);
+    if (y < SIZE - 1) test(head + SIZE);
+
+    if (safe.length === 0) return -1;
+
+    const foodBlocked = makeBlocked(body, true);
+    if (food >= 0) foodBlocked[food] = 0;
+    const foodStep = food >= 0 ? bfsFirstStep(head, food, foodBlocked) : -1;
+
+    let bestFood = null;
+    let bestTail = null;
+    let bestArea = null;
+    let bestTailScore = -Infinity;
+    let bestAreaScore = -Infinity;
+
+    for (const nidx of safe) {
+      const sim = simulateMove(nidx);
+
+      if (nidx === foodStep) bestFood = sim;
+
+      if (sim.tailReach) {
+        let s = 1000000 - sim.dist * 100 + Math.min(sim.area, 1000) * 2;
+        if (sim.eats) s += 2000000;
+        if (s > bestTailScore) {
+          bestTailScore = s;
+          bestTail = sim;
+        }
+      }
+
+      const as = sim.area * 1000 - (sim.eats ? 10000 : 0) - sim.dist;
+      if (as > bestAreaScore) {
+        bestAreaScore = as;
+        bestArea = sim;
+      }
+    }
+
+    if (bestFood && bestFood.tailReach) return bestFood.nidx;
+    if (bestTail) return bestTail.nidx;
+    return bestArea.nidx;
+  }
+
+  function applyMove(nidx) {
+    const eats = (nidx === food);
+    body.unshift(nidx);
+    if (eats) {
+      spawnFood();
+    } else {
+      body.pop();
+    }
+    moves++;
+  }
+
+  function tick() {
+    const nidx = chooseMove();
+    if (nidx < 0) {
+      deaths++;
+      reset();
+      moves++;
+      return;
+    }
+    applyMove(nidx);
+  }
+
+  function draw() {
+    if (!ctx) return;
+
+    const W = SIZE * CELL;
+    const H = SIZE * CELL;
+
+    ctx.fillStyle = '#05070c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#0a0f1b';
+    ctx.fillRect(0, 0, canvas.width, TOP);
+
+    ctx.fillStyle = '#e8f1ff';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('SNAKE AUTOPILOT', 12, 24);
+
+    ctx.font = '14px monospace';
+    ctx.fillText(`Score: ${Math.max(0, body.length - START_LENGTH)}`, 12, 48);
+    ctx.fillText(`Deaths: ${deaths}`, 12, 68);
+
+    ctx.textAlign = 'right';
+    ctx.fillText(`Moves: ${moves}`, canvas.width - 12, 48);
+    ctx.fillText(`Length: ${body.length}`, canvas.width - 12, 68);
+    ctx.textAlign = 'left';
+
+    ctx.fillStyle = '#090c14';
+    ctx.fillRect(0, TOP, W, H);
+
+    ctx.strokeStyle = 'rgba(80,120,200,0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= SIZE; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * CELL + 0.5, TOP);
+      ctx.lineTo(i * CELL + 0.5, TOP + H);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, TOP + i * CELL + 0.5);
+      ctx.lineTo(W, TOP + i * CELL + 0.5);
+      ctx.stroke();
+    }
+
+    if (food >= 0) {
+      const [fx, fy] = xy(food);
+      const cx = fx * CELL + CELL / 2;
+      const cy = TOP + fy * CELL + CELL / 2;
+      ctx.fillStyle = '#ff5d6c';
+      ctx.beginPath();
+      ctx.arc(cx, cy, CELL * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    for (let i = body.length - 1; i >= 0; i--) {
+      const [x, y] = xy(body[i]);
+      const px = x * CELL;
+      const py = TOP + y * CELL;
+      const t = body.length > 1 ? i / (body.length - 1) : 0;
+      const g = Math.round(220 - t * 150);
+      const r = Math.round(40 + (1 - t) * 120);
+      ctx.fillStyle = `rgb(${r},${g},90)`;
+      ctx.fillRect(px + 2, py + 2, CELL - 4, CELL - 4);
+    }
+
+    if (body.length) {
+      const [hx, hy] = xy(body[0]);
+      ctx.fillStyle = '#b9ffd2';
+      ctx.fillRect(hx * CELL + 7, TOP + hy * CELL + 7, CELL - 14, CELL - 14);
+    }
+  }
+
+  reset();
+  draw();
+
+  window.__rig = () => ({
+    length: body.length,
+    deaths,
+    moves,
+    food: food >= 0 ? xy(food) : [0, 0],
+    head: xy(body[0]),
+    body: body.map(i => xy(i))
+  });
+
+  setInterval(() => {
+    tick();
+    draw();
+  }, 1000 / 30);
+})();
+</script>
+</body>
+</html>
