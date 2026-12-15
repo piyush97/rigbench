@@ -120,6 +120,7 @@ Write-ups of each comparison live in [`docs/`](docs/). All runs are on an RTX 50
 | 2026-12-12 | [Swift Qwen4-35B-A3B: NVFP4 vs MXFP8](docs/2026-12-12-swift-nvfp4-vs-mxfp8.md) | Keep NVFP4: same scores, 2-3x faster |
 | 2026-12-13 | [KV cache int8 vs nvfp4, and a 64K thinking budget](docs/2026-12-13-kv-int8-vs-nvfp4.md) | Keep `kv int8` (+1.9 pts, not significant, ~5% slower); a bigger thinking budget doesn't help |
 | 2026-12-13 | [Swift vs Qwen4 Unbound 1.4](docs/2026-12-13-swift-vs-unbound.md) | A tie (+0.5 pts for Unbound); Swift is stronger on hard code, Unbound on agentic tasks and speed |
+| 2026-12-14 | [Swift 1.5 Flash-Next IQ3_S vs Swift Qwen4 NVFP4](docs/2026-12-14-swift15-iq3s-vs-swift-nvfp4.md) | A tie (+0.6 pts for the flash quant, not significant); flash decodes ~2.7x slower, so keep Swift Qwen4 NVFP4 |
 
 ## License
 

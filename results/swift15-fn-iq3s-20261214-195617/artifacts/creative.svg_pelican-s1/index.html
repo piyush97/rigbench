@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+  <meta charset="utf-8">
+  <title>Pelican Riding a Bicycle</title>
+</head>
+<body>
+  <svg id="scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+    <rect x="0" y="0" width="800" height="600" fill="#dff2ff" />
+
+    <g id="bicycle" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <g id="back-wheel">
+        <circle cx="220" cy="430" r="75" stroke="#222" stroke-width="10" />
+        <circle cx="220" cy="430" r="63" stroke="#8d8d8d" stroke-width="3" />
+        <line x1="220" y1="430" x2="220" y2="355" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="220" y2="505" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="295" y2="430" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="145" y2="430" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="273" y2="377" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="167" y2="377" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="273" y2="483" stroke="#444" stroke-width="2" />
+        <line x1="220" y1="430" x2="167" y2="483" stroke="#444" stroke-width="2" />
+        <circle cx="220" cy="430" r="9" fill="#444" stroke="#222" stroke-width="2" />
+      </g>
+
+      <g id="front-wheel">
+        <circle cx="580" cy="430" r="75" stroke="#222" stroke-width="10" />
+        <circle cx="580" cy="430" r="63" stroke="#8d8d8d" stroke-width="3" />
+        <line x1="580" y1="430" x2="580" y2="355" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="580" y2="505" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="655" y2="430" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="505" y2="430" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="633" y2="377" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="527" y2="377" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="633" y2="483" stroke="#444" stroke-width="2" />
+        <line x1="580" y1="430" x2="527" y2="483" stroke="#444" stroke-width="2" />
+        <circle cx="580" cy="430" r="9" fill="#444" stroke="#222" stroke-width="2" />
+      </g>
+
+      <path d="M380,430 L342,270" stroke="#222" stroke-width="9" />
+      <path d="M342,270 L510,282" stroke="#222" stroke-width="9" />
+      <path d="M380,430 L510,282" stroke="#222" stroke-width="9" />
+      <path d="M510,282 L518,326" stroke="#222" stroke-width="9" />
+      <path d="M518,326 C540,365 560,410 580,430" stroke="#222" stroke-width="8" />
+      <path d="M380,430 L220,430" stroke="#222" stroke-width="9" />
+
+      <ellipse cx="332" cy="270" rx="32" ry="9" fill="#333" stroke="#111" stroke-width="2" />
+      <path d="M342,270 L332,262" stroke="#222" stroke-width="7" />
+
+      <path d="M510,282 L530,270" stroke="#222" stroke-width="8" />
+      <path d="M530,270 C545,248 570,250 578,268" stroke="#222" stroke-width="7" />
+      <path d="M530,270 C518,250 498,248 488,262" stroke="#222" stroke-width="7" />
+
+      <circle cx="380" cy="430" r="17" fill="#e8e8e8" stroke="#222" stroke-width="4" />
+      <path d="M380,430 L414,458" stroke="#222" stroke-width="7" />
+      <path d="M380,430 L348,402" stroke="#222" stroke-width="7" />
+      <rect x="400" y="454" width="28" height="8" fill="#333" stroke="#111" stroke-width="2" />
+      <rect x="334" y="398" width="28" height="8" fill="#333" stroke="#111" stroke-width="2" />
+    </g>
+
+    <g id="pelican">
+      <g id="legs">
+        <path
+          d="M368,238 L342,312 L348,402"
+          fill="none"
+          stroke="#f7941e"
+          stroke-width="10"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <ellipse cx="348" cy="402" rx="19" ry="7" fill="#f7941e" stroke="#a84b00" stroke-width="2" />
+
+        <path
+          d="M392,238 L368,322 L414,458"
+          fill="none"
+          stroke="#f7941e"
+          stroke-width="10"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <ellipse cx="414" cy="458" rx="19" ry="7" fill="#f7941e" stroke="#a84b00" stroke-width="2" />
+      </g>
+
+      <ellipse cx="372" cy="205" rx="62" ry="45" fill="#ffffff" stroke="#555555" stroke-width="3" />
+
+      <g id="wing">
+        <path
+          d="M345,190 C390,172 434,194 434,228 C410,250 358,244 335,220 C330,208 335,195 345,190 Z"
+          fill="#e8e8e8"
+          stroke="#666666"
+          stroke-width="3"
+        />
+      </g>
+
+      <path
+        d="M404,194 C417,140 446,134 468,144 C450,170 436,206 424,230 Z"
+        fill="#ffffff"
+        stroke="#555555"
+        stroke-width="3"
+      />
+
+      <circle cx="468" cy="158" r="27" fill="#ffffff" stroke="#555555" stroke-width="3" />
+      <circle cx="479" cy="152" r="3" fill="#222222" />
+
+      <g id="beak">
+        <path
+          d="M486,148 C520,145 580,157 636,168 C580,178 518,177 486,182 Z"
+          fill="#ff9a1f"
+          stroke="#a84b00"
+          stroke-width="3"
+        />
+        <path
+          d="M486,170 C520,175 580,178 636,174 C590,190 530,190 488,184 Z"
+          fill="#e37800"
+          stroke="#a84b00"
+          stroke-width="3"
+        />
+      </g>
+
+      <g id="pouch">
+        <path
+          d="M490,174 C515,238 555,258 592,228 C612,210 628,188 636,174 C595,196 540,206 500,188 Z"
+          fill="#ffd34d"
+          stroke="#c87100"
+          stroke-width="3"
+        />
+      </g>
+    </g>
+
+    <script type="text/javascript">
+      //<![CDATA[
+      window.__rig = () => {
+        const ids = [
+          "bicycle",
+          "front-wheel",
+          "back-wheel",
+          "pelican",
+          "beak",
+          "pouch",
+          "wing",
+          "legs"
+        ];
+
+        const out = {};
+
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          if (el) {
+            const b = el.getBBox();
+            out[id] = { x: b.x, y: b.y, w: b.width, h: b.height };
+          }
+        }
+
+        const selector = "path, circle, ellipse, rect, line, polyline, polygon, text, image";
+        out.elements = document.querySelectorAll(selector).length;
+
+        return out;
+      };
+      //]]>
+    </script>
+  </svg>
+</body>
+</html>
