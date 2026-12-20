@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotating Heptagon Balls</title>
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0b1020;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  const TAU = Math.PI * 2;
+  const SIDES = 7;
+  const OMEGA = TAU / 5;          // one clockwise revolution every 5 seconds
+  const FIXED_DT = 1 / 240;
+  const GRAVITY = 620;
+  const WALL_RESTITUTION = 0.74;
+  const BALL_RESTITUTION = 0.86;
+  const WALL_FRICTION = 0.16;
+  const BALL_FRICTION = 0.10;
+  const MAX_SPEED = 1400;
+  const MAX_SPIN = 40;
+
+  let W = 0, H = 0, cx = 0, cy = 0, R = 0;
+  let ballRadius = 10;
+  let angle = 0;
+  let simTime = 0;
+  let vertices = [];
+  let edges = [];
+  let balls = [];
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function buildPolygon() {
+    vertices = [];
+    for (let i = 0; i < SIDES; i++) {
+      const a = angle + i * TAU / SIDES;
+      vertices.push({
+        x: cx + R * Math.cos(a),
+        y: cy + R * Math.sin(a)
+      });
+    }
+
+    edges = vertices.map((v, i) => {
+      const w = vertices[(i + 1) % SIDES];
+      const ex = w.x - v.x;
+      const ey = w.y - v.y;
+      const len = Math.hypot(ex, ey);
+      return {
+        x: v.x,
+        y: v.y,
+        ex, ey, len,
+        tx: ex / len,
+        ty: ey / len,
+        // Inward normal for the vertex ordering used here.
+        nx: -ey / len,
+        ny: ex / len
+      };
+    });
+  }
+
+  function resize() {
+    const oldCx = cx;
+    const oldCy = cy;
+    const oldR = R;
+
+    W = canvas.width = Math.max(1, Math.floor(window.innerWidth || 800));
+    H = canvas.height = Math.max(1, Math.floor(window.innerHeight || 600));
+    cx = W / 2;
+    cy = H / 2;
+    R = Math.min(W, H) * 0.43;
+
+    const newRadius = Math.max(5, Math.min(18, R * 0.038));
+
+    if (balls.length && oldR > 0) {
+      const scale = R / oldR;
+      for (const b of balls) {
+        b.x = cx + (b.x - oldCx) * scale;
+        b.y = cy + (b.y - oldCy) * scale;
+        b.vx *= scale;
+        b.vy *= scale;
+      }
+    }
+
+    ballRadius = newRadius;
+    for (const b of balls) b.r = ballRadius;
+
+    buildPolygon();
+    if (balls.length) enforceContainment();
+  }
+
+  function createBalls() {
+    balls = [];
+    const spacing = ballRadius * 2 + 1.5;
+
+    // A compact central cluster avoids an initial singular overlap while all
+    // balls still begin at the centre of the dropping chamber.
+    for (let i = 0; i < 20; i++) {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      balls.push({
+        number: i + 1,
+        x: cx + (col - 2) * spacing,
+        y: cy + (row - 1.5) * spacing,
+        vx: 0,
+        vy: 0,
+        r: ballRadius,
+        spin: i * 0.37,
+        spinVel: (i % 2 === 0 ? 1 : -1) * (1.1 + (i % 4) * 0.35),
+        color: `hsl(${i * 18}, 78%, 58%)`
+      });
+    }
+  }
+
+  function resolvePairs(allowImpulse) {
+    for (let i = 0; i < balls.length - 1; i++) {
+      const a = balls[i];
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        let dist = Math.hypot(dx, dy);
+        const minDist = a.r + b.r;
+
+        if (dist >= minDist) continue;
+
+        let nx, ny;
+        if (dist < 1e-8) {
+          const q = (i + 1) * 2.399963 + (j + 1) * 0.731;
+          nx = Math.cos(q);
+          ny = Math.sin(q);
+          dist = 0;
+        } else {
+          nx = dx / dist;
+          ny = dy / dist;
+        }
+
+        const push = (minDist - dist) * 0.5 + 0.001;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+
+        if (!allowImpulse) continue;
+
+        const rvx = b.vx - a.vx;
+        const rvy = b.vy - a.vy;
+        const vn = rvx * nx + rvy * ny;
+        if (vn >= 0) continue;
+
+        // Equal masses: each ball receives half of the normal impulse.
+        const jn = -(1 + BALL_RESTITUTION) * vn * 0.5;
+        a.vx -= nx * jn;
+        a.vy -= ny * jn;
+        b.vx += nx * jn;
+        b.vy += ny * jn;
+
+        // Tangential friction and a little spin transfer.
+        const tx = -ny;
+        const ty = nx;
+        const vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
+        const maxJt = Math.abs(jn) * BALL_FRICTION;
+        const jt = clamp(-vt * 0.5, -maxJt, maxJt);
+
+        a.vx -= tx * jt;
+        a.vy -= ty * jt;
+        b.vx += tx * jt;
+        b.vy += ty * jt;
+
+        a.spinVel += jt / a.r * 0.55;
+        b.spinVel -= jt / b.r * 0.55;
+      }
+    }
+  }
+
+  function resolveWalls(allowImpulse) {
+    for (const b of balls) {
+      for (const e of edges) {
+        const px = b.x;
+        const py = b.y;
+        const d = (px - e.x) * e.nx + (py - e.y) * e.ny;
+        const target = b.r + 0.025;
+
+        if (d >= target) continue;
+
+        const penetration = target - d;
+        b.x += e.nx * penetration;
+        b.y += e.ny * penetration;
+
+        if (!allowImpulse) continue;
+
+        // Closest point on the wall segment, used for its rotational velocity.
+        const u = clamp(
+          ((px - e.x) * e.ex + (py - e.y) * e.ey) / (e.len * e.len),
+          0, 1
+        );
+        const qx = e.x + e.ex * u;
+        const qy = e.y + e.ey * u;
+
+        // Derivative of rotation about (cx, cy), in canvas coordinates.
+        const wvx = -OMEGA * (qy - cy);
+        const wvy = OMEGA * (qx - cx);
+
+        let rvx = b.vx - wvx;
+        let rvy = b.vy - wvy;
+        const vn = rvx * e.nx + rvy * e.ny;
+
+        if (vn >= 0) continue;
+
+        // Infinite-mass moving wall: bounce relative to the wall, not the world.
+        const jn = -(1 + WALL_RESTITUTION) * vn;
+        b.vx += e.nx * jn;
+        b.vy += e.ny * jn;
+
+        rvx = b.vx - wvx;
+        rvy = b.vy - wvy;
+        const vt = rvx * e.tx + rvy * e.ty;
+        const maxJt = Math.abs(jn) * WALL_FRICTION;
+        const jt = clamp(-vt * 0.5, -maxJt, maxJt);
+
+        b.vx += e.tx * jt;
+        b.vy += e.ty * jt;
+        b.spinVel -= jt / b.r * 0.75;
+      }
+    }
+  }
+
+  // Cyclic projection onto the eroded heptagon's half-planes. This is a final
+  // safety pass so even corner collisions and fast wall motion cannot leave a
+  // ball outside the chamber.
+  function enforceContainment() {
+    for (let pass = 0; pass < 64; pass++) {
+      let corrected = false;
+
+      for (const b of balls) {
+        for (const e of edges) {
+          const d = (b.x - e.x) * e.nx + (b.y - e.y) * e.ny;
+          const target = b.r + 0.025;
+          if (d < target) {
+            const p = target - d;
+            b.x += e.nx * p;
+            b.y += e.ny * p;
+            corrected = true;
+          }
+        }
+      }
+
+      if (!corrected) break;
+    }
+  }
+
+  function physicsStep(dt) {
+    const drag = Math.exp(-0.018 * dt);
+    const spinDrag = Math.exp(-0.04 * dt);
+
+    for (const b of balls) {
+      b.vx *= drag;
+      b.vy *= drag;
+      b.vy += GRAVITY * dt;
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      b.spin += b.spinVel * dt;
+      b.spinVel *= spinDrag;
+    }
+
+    simTime += dt;
+    angle = OMEGA * simTime; // deliberately unwrapped
+    buildPolygon();
+
+    // The first pass applies impulses; later passes are positional relaxation.
+    for (let iteration = 0; iteration < 8; iteration++) {
+      resolvePairs(iteration === 0);
+      resolveWalls(iteration === 0);
+    }
+
+    enforceContainment();
+
+    for (const b of balls) {
+      const speed = Math.hypot(b.vx, b.vy);
+      if (speed > MAX_SPEED) {
+        const s = MAX_SPEED / speed;
+        b.vx *= s;
+        b.vy *= s;
+      }
+      b.spinVel = clamp(b.spinVel, -MAX_SPIN, MAX_SPIN);
+    }
+  }
+
+  function render() {
+    ctx.fillStyle = '#0b1020';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.beginPath();
+    ctx.moveTo(vertices[0].x, vertices[0].y);
+    for (let i = 1; i < vertices.length; i++) {
+      ctx.lineTo(vertices[i].x, vertices[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(65, 95, 160, 0.14)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#8db5ff';
+    ctx.stroke();
+
+    for (const b of balls) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.spin);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.stroke();
+
+      // A radial mark makes the rotation visible in addition to the number.
+      ctx.beginPath();
+      ctx.moveTo(b.r * 0.55, 0);
+      ctx.lineTo(b.r * 0.86, 0);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = Math.max(1, b.r * 0.12);
+      ctx.stroke();
+
+      ctx.font = `bold ${Math.max(7, b.r * 0.95)}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(1, b.r * 0.12);
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.strokeText(String(b.number), 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(b.number), 0, 0);
+
+      ctx.restore();
+    }
+  }
+
+  resize();
+  createBalls();
+  buildPolygon();
+  enforceContainment();
+
+  window.__rig = () => ({
+    cx,
+    cy,
+    R,
+    angle,
+    balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+  });
+
+  render();
+
+  let lastTime = performance.now();
+  let accumulator = 0;
+
+  function frame(now) {
+    const elapsed = Math.max(0, (now - lastTime) / 1000);
+    lastTime = now;
+    accumulator += Math.min(elapsed, 0.25);
+
+    let steps = 0;
+    while (accumulator >= FIXED_DT && steps < 60) {
+      physicsStep(FIXED_DT);
+      accumulator -= FIXED_DT;
+      steps++;
+    }
+
+    if (steps === 60) accumulator = 0;
+
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

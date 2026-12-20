@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<title>Heptagon Balls</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#07090f; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  // ------------------------------------------------------------------
+  // constants
+  // ------------------------------------------------------------------
+  const N = 7;                       // heptagon sides
+  const TWO_PI = Math.PI * 2;
+  const PERIOD = 4;                  // seconds per full clockwise revolution
+  const OMEGA = TWO_PI / PERIOD;     // rad/s ; positive angle => clockwise on screen (y down)
+
+  const REST_WALL  = 0.72;           // restitution against heptagon walls
+  const REST_BALL  = 0.88;           // restitution between balls
+  const MU_WALL    = 0.35;           // Coulomb friction vs walls
+  const MU_BALL    = 0.12;           // Coulomb friction between balls
+  const DRAG_LIN   = 0.9;            // linear air drag (1/s)
+  const DRAG_SPIN  = 0.7;            // spin damping (1/s)
+  const MAX_SPIN   = 70;             // rad/s
+  const MAX_SPEED  = 3000;           // px/s
+
+  const FIXED = 1 / 240;             // physics substep
+
+  // ------------------------------------------------------------------
+  // scene state
+  // ------------------------------------------------------------------
+  let W = 0, H = 0;
+  let cx = 0, cy = 0, R = 0;
+  let apothem = 0;
+  let ballR = 0;
+  let gravity = 0;
+
+  let angle = 0;                     // unwrapped heptagon rotation (radians)
+  let simTime = 0;
+
+  const balls = [];
+
+  // ------------------------------------------------------------------
+  // helpers
+  // ------------------------------------------------------------------
+  function inwardNormal(k) {
+    const th = angle + (k + 0.5) * TWO_PI / N;
+    return { x: -Math.cos(th), y: -Math.sin(th) };
+  }
+  function vertex(k) {
+    const a = angle + k * TWO_PI / N;
+    return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+  }
+
+  // ------------------------------------------------------------------
+  // build / reset
+  // ------------------------------------------------------------------
+  function build() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+
+    cx = W / 2;
+    cy = H / 2;
+    R = Math.min(W, H) * 0.42;
+    apothem = R * Math.cos(Math.PI / N);
+    ballR = R * 0.09;
+    gravity = R * 2.4;
+
+    // initial layout: hex lattice, compact, non overlapping
+    const sp = ballR * 2.08;
+    const pts = [];
+    for (let q = -8; q <= 8; q++) {
+      for (let s = -8; s <= 8; s++) {
+        const x = sp * (q + s * 0.5);
+        const y = sp * s * Math.sqrt(3) / 2;
+        pts.push({ x, y, d: Math.hypot(x, y) });
+      }
+    }
+    pts.sort((a, b) => a.d - b.d);
+
+    balls.length = 0;
+    for (let i = 0; i < 20; i++) {
+      const p = pts[i];
+      balls.push({
+        id: i + 1,
+        x: cx + p.x,
+        y: cy + p.y,
+        vx: 0,
+        vy: 0,
+        r: ballR,
+        m: 1,
+        s: 0,
+        phi: Math.random() * TWO_PI,
+        color: 'hsl(' + (((i * 137.508) % 360)).toFixed(1) + ', 72%, 58%)'
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // physics
+  // ------------------------------------------------------------------
+  function resolveWall(b, nx, ny, pen) {
+    // positional correction (wall has infinite mass)
+    b.x += nx * pen;
+    b.y += ny * pen;
+
+    // contact point (approx. on ball surface, along -n)
+    const px = -nx * b.r;
+    const py = -ny * b.r;
+    const cpx = b.x + px;
+    const cpy = b.y + py;
+
+    // velocity of the wall material at the contact point
+    const rx = cpx - cx;
+    const ry = cpy - cy;
+    const wvx = -OMEGA * ry;
+    const wvy =  OMEGA * rx;
+
+    // velocity of the ball surface at the contact point due to spin
+    const svx = -b.s * py;
+    const svy =  b.s * px;
+
+    // relative velocity (ball surface minus wall)
+    const rvx = b.vx + svx - wvx;
+    const rvy = b.vy + svy - wvy;
+
+    const vn = rvx * nx + rvy * ny;
+    if (vn >= 0) return;
+
+    // normal impulse
+    const jn = -(1 + REST_WALL) * vn;
+    b.vx += jn * nx;
+    b.vy += jn * ny;
+
+    // tangential friction (also produces spin)
+    const tx = -ny;
+    const ty = nx;
+    const vt = rvx * tx + rvy * ty;
+    let jt = -vt * 0.65;
+    const maxF = MU_WALL * jn;
+    if (jt > maxF) jt = maxF;
+    else if (jt < -maxF) jt = -maxF;
+
+    if (jt !== 0) {
+      b.vx += jt * tx;
+      b.vy += jt * ty;
+      const I = 0.5 * b.m * b.r * b.r;
+      b.s += (px * (jt * ty) - py * (jt * tx)) / I;
+    }
+
+    if (b.s > MAX_SPIN) b.s = MAX_SPIN;
+    else if (b.s < -MAX_SPIN) b.s = -MAX_SPIN;
+  }
+
+  function collidePair(a, b) {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let d2 = dx * dx + dy * dy;
+    const rr = a.r + b.r;
+    if (d2 >= rr * rr) return;
+    if (d2 < 1e-12) { dx = 1; dy = 0; d2 = 1; }
+    const d = Math.sqrt(d2);
+    const nx = dx / d;
+    const ny = dy / d;
+    const pen = rr - d;
+
+    // positional correction (equal masses)
+    const corr = pen * 0.5 * 0.85;
+    a.x -= nx * corr; a.y -= ny * corr;
+    b.x += nx * corr; b.y += ny * corr;
+
+    // relative velocity
+    const rvx = b.vx - a.vx;
+    const rvy = b.vy - a.vy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn >= 0) return;
+
+    const invA = 1 / a.m;
+    const invB = 1 / b.m;
+    const j = -(1 + REST_BALL) * vn / (invA + invB);
+
+    a.vx -= j * nx * invA; a.vy -= j * ny * invA;
+    b.vx += j * nx * invB; b.vy += j * ny * invB;
+
+    // small tangential friction for spin transfer
+    const tx = -ny;
+    const ty = nx;
+    const vt = rvx * tx + rvy * ty;
+    let jt = -vt * 0.25;
+    const maxF = MU_BALL * j;
+    if (jt > maxF) jt = maxF;
+    else if (jt < -maxF) jt = -maxF;
+
+    if (jt !== 0) {
+      a.vx -= jt * tx * invA; a.vy -= jt * ty * invA;
+      b.vx += jt * tx * invB; b.vy += jt * ty * invB;
+
+      const Ia = 0.5 * a.m * a.r * a.r;
+      const Ib = 0.5 * b.m * b.r * b.r;
+      // contact offsets
+      const pax = nx * a.r, pay = ny * a.r;
+      const pbx = -nx * b.r, pby = -ny * b.r;
+      a.s += (pax * (-jt * ty) - pay * (-jt * tx)) / Ia;
+      b.s += (pbx * ( jt * ty) - pby * ( jt * tx)) / Ib;
+
+      if (a.s > MAX_SPIN) a.s = MAX_SPIN;
+      if (a.s < -MAX_SPIN) a.s = -MAX_SPIN;
+      if (b.s > MAX_SPIN) b.s = MAX_SPIN;
+      if (b.s < -MAX_SPIN) b.s = -MAX_SPIN;
+    }
+  }
+
+  // exact radial clamp so a ball can never leave the heptagon
+  function contain(b) {
+    const dx = b.x - cx;
+    const dy = b.y - cy;
+    const rho = Math.hypot(dx, dy);
+    if (rho < 1e-6) return;
+
+    const ux = dx / rho;
+    const uy = dy / rho;
+
+    let maxR = Infinity;
+    let limNx = 0, limNy = 0;
+    for (let k = 0; k < N; k++) {
+      const n = inwardNormal(k);
+      const dn = n.x * ux + n.y * uy;
+      if (dn < -1e-9) {
+        const t = (apothem - b.r) / (-dn);
+        if (t < maxR) { maxR = t; limNx = n.x; limNy = n.y; }
+      }
+    }
+    if (!isFinite(maxR)) return;
+
+    if (rho > maxR) {
+      b.x = cx + ux * maxR;
+      b.y = cy + uy * maxR;
+
+      // remove outward motion relative to the (moving) wall
+      const rx = b.x - cx;
+      const ry = b.y - cy;
+      const wvx = -OMEGA * ry;
+      const wvy =  OMEGA * rx;
+      const vn = (b.vx - wvx) * limNx + (b.vy - wvy) * limNy;
+      if (vn < 0) {
+        const j = -(1 + REST_WALL) * vn;
+        b.vx += j * limNx;
+        b.vy += j * limNy;
+      }
+    }
+  }
+
+  function step(h) {
+    simTime += h;
+    angle = simTime * OMEGA;
+
+    // integrate
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      b.vy += gravity * h;
+
+      const damp = Math.exp(-DRAG_LIN * h);
+      b.vx *= damp;
+      b.vy *= damp;
+      b.s *= Math.exp(-DRAG_SPIN * h);
+
+      // speed cap
+      const sp2 = b.vx * b.vx + b.vy * b.vy;
+      if (sp2 > MAX_SPEED * MAX_SPEED) {
+        const k = MAX_SPEED / Math.sqrt(sp2);
+        b.vx *= k;
+        b.vy *= k;
+      }
+
+      b.x += b.vx * h;
+      b.y += b.vy * h;
+      b.phi += b.s * h;
+    }
+
+    // ball-ball
+    for (let it = 0; it < 2; it++) {
+      for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+          collidePair(balls[i], balls[j]);
+        }
+      }
+    }
+
+    // ball-wall
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      for (let k = 0; k < N; k++) {
+        const n = inwardNormal(k);
+        const v = vertex(k);
+        const d = n.x * (b.x - v.x) + n.y * (b.y - v.y);
+        if (d < b.r) resolveWall(b, n.x, n.y, b.r - d);
+      }
+    }
+
+    // hard containment
+    for (let i = 0; i < balls.length; i++) contain(balls[i]);
+  }
+
+  // ------------------------------------------------------------------
+  // rendering
+  // ------------------------------------------------------------------
+  function render() {
+    // background
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, '#0d1220');
+    bg.addColorStop(1, '#05070c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // heptagon body
+    ctx.beginPath();
+    for (let k = 0; k < N; k++) {
+      const a = angle + k * TWO_PI / N;
+      const x = cx + R * Math.cos(a);
+      const y = cy + R * Math.sin(a);
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+
+    const fill = ctx.createRadialGradient(cx, cy, R * 0.05, cx, cy, R);
+    fill.addColorStop(0, 'rgba(34,48,86,0.55)');
+    fill.addColorStop(1, 'rgba(10,15,28,0.9)');
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(90,160,255,0.85)';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = 'rgba(140,190,255,0.95)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // balls
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      const r = b.r;
+
+      // drop shadow
+      ctx.beginPath();
+      ctx.arc(b.x + r * 0.06, b.y + r * 0.1, r, 0, TWO_PI);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fill();
+
+      // body
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, TWO_PI);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.stroke();
+
+      // rotating markings
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.phi);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      ctx.font = 'bold ' + Math.round(r * 0.95) + 'px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(b.id), 0, 0);
+
+      // rim tick to make the spin obvious
+      ctx.beginPath();
+      ctx.moveTo(r * 0.7, 0);
+      ctx.lineTo(r * 0.95, 0);
+      ctx.lineWidth = Math.max(2, r * 0.13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // main loop
+  // ------------------------------------------------------------------
+  let last = 0;
+  let acc = 0;
+
+  function frame(now) {
+    if (!last) last = now;
+    let dt = (now - last) / 1000;
+    last = now;
+    if (!isFinite(dt) || dt < 0) dt = 0;
+    if (dt > 0.25) dt = 0.25;          // avoid huge catch-up jumps
+    acc += dt;
+
+    let n = 0;
+    while (acc >= FIXED && n < 80) {
+      step(FIXED);
+      acc -= FIXED;
+      n++;
+    }
+    if (n >= 80) acc = 0;
+
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  // ------------------------------------------------------------------
+  // public rig
+  // ------------------------------------------------------------------
+  window.__rig = () => ({
+    cx: cx,
+    cy: cy,
+    R: R,
+    angle: angle,
+    balls: balls.map(function (b) {
+      return { x: b.x, y: b.y, r: b.r };
+    })
+  });
+
+  // ------------------------------------------------------------------
+  // boot
+  // ------------------------------------------------------------------
+  let resizeTimer = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(build, 120);
+  });
+
+  build();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

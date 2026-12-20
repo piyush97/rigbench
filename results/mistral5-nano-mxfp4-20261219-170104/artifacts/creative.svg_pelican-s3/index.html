@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+  <meta charset="utf-8">
+  <title>Pelican Riding a Bicycle</title>
+  <script>
+    window.__rig = () => {
+      const ids = [
+        "bicycle", "front-wheel", "back-wheel", "pelican",
+        "beak", "pouch", "wing", "legs"
+      ];
+      const result = {};
+
+      for (const id of ids) {
+        const bbox = document.getElementById(id).getBBox();
+        result[id] = {
+          x: bbox.x,
+          y: bbox.y,
+          w: bbox.width,
+          h: bbox.height
+        };
+      }
+
+      result.elements = document.querySelector("svg").querySelectorAll(
+        "path, rect, circle, ellipse, line, polygon, polyline"
+      ).length;
+
+      return result;
+    };
+  </script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="A pelican riding a bicycle, side view">
+  <title>Pelican riding a bicycle</title>
+
+  <rect width="800" height="600" fill="#eaf6fb"/>
+  <line x1="60" y1="550" x2="740" y2="550" stroke="#b7d4dc" stroke-width="4"/>
+
+  <g id="bicycle">
+    <g id="back-wheel">
+      <circle cx="220" cy="450" r="94" fill="#f8fcfd" stroke="#20313b" stroke-width="10"/>
+      <circle cx="220" cy="450" r="82" fill="none" stroke="#78909c" stroke-width="3"/>
+      <g stroke="#8fa6b2" stroke-width="2">
+        <line x1="220" y1="450" x2="300" y2="450"/>
+        <line x1="220" y1="450" x2="289" y2="490"/>
+        <line x1="220" y1="450" x2="260" y2="519"/>
+        <line x1="220" y1="450" x2="220" y2="530"/>
+        <line x1="220" y1="450" x2="180" y2="519"/>
+        <line x1="220" y1="450" x2="151" y2="490"/>
+        <line x1="220" y1="450" x2="140" y2="450"/>
+        <line x1="220" y1="450" x2="151" y2="410"/>
+        <line x1="220" y1="450" x2="180" y2="381"/>
+        <line x1="220" y1="450" x2="220" y2="370"/>
+        <line x1="220" y1="450" x2="260" y2="381"/>
+        <line x1="220" y1="450" x2="289" y2="410"/>
+      </g>
+      <circle cx="220" cy="450" r="10" fill="#20313b"/>
+    </g>
+
+    <g id="front-wheel">
+      <circle cx="580" cy="450" r="94" fill="#f8fcfd" stroke="#20313b" stroke-width="10"/>
+      <circle cx="580" cy="450" r="82" fill="none" stroke="#78909c" stroke-width="3"/>
+      <g stroke="#8fa6b2" stroke-width="2">
+        <line x1="580" y1="450" x2="660" y2="450"/>
+        <line x1="580" y1="450" x2="649" y2="490"/>
+        <line x1="580" y1="450" x2="620" y2="519"/>
+        <line x1="580" y1="450" x2="580" y2="530"/>
+        <line x1="580" y1="450" x2="540" y2="519"/>
+        <line x1="580" y1="450" x2="511" y2="490"/>
+        <line x1="580" y1="450" x2="500" y2="450"/>
+        <line x1="580" y1="450" x2="511" y2="410"/>
+        <line x1="580" y1="450" x2="540" y2="381"/>
+        <line x1="580" y1="450" x2="580" y2="370"/>
+        <line x1="580" y1="450" x2="620" y2="381"/>
+        <line x1="580" y1="450" x2="649" y2="410"/>
+      </g>
+      <circle cx="580" cy="450" r="10" fill="#20313b"/>
+    </g>
+
+    <path d="M220 450 L330 330 L400 420 Z" fill="none" stroke="#0f766e" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M330 330 L520 320 L400 420 Z" fill="none" stroke="#0f766e" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M520 320 L580 450" fill="none" stroke="#375a64" stroke-width="10" stroke-linecap="round"/>
+
+    <path d="M330 330 L330 312" fill="none" stroke="#375a64" stroke-width="9" stroke-linecap="round"/>
+    <path d="M285 316 Q330 302 375 316 Q330 329 285 316 Z" fill="#20313b"/>
+
+    <path d="M520 320 L510 278" fill="none" stroke="#375a64" stroke-width="9" stroke-linecap="round"/>
+    <path d="M510 278 L532 266 Q550 262 552 278 L540 285" fill="none" stroke="#375a64" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <path d="M400 420 L430 400 M400 420 L370 440" fill="none" stroke="#20313b" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="400" cy="420" r="14" fill="#375a64" stroke="#20313b" stroke-width="4"/>
+    <line x1="410" y1="400" x2="450" y2="400" stroke="#20313b" stroke-width="8" stroke-linecap="round"/>
+    <line x1="350" y1="440" x2="390" y2="440" stroke="#20313b" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <g id="pelican" stroke-linecap="round" stroke-linejoin="round">
+    <g id="legs">
+      <path d="M385 292 L420 340 L430 398" fill="none" stroke="#c66a2e" stroke-width="11"/>
+      <path d="M407 391 Q423 385 438 392 L454 398 Q456 403 445 403 L418 400 L407 398 Z" fill="#e58a3a" stroke="#a9572a" stroke-width="2"/>
+
+      <path d="M350 292 L330 355 L370 438" fill="none" stroke="#e58a3a" stroke-width="13"/>
+      <path d="M345 426 Q360 421 372 430 L392 436 Q399 441 388 444 L360 444 L344 434 Z" fill="#e58a3a" stroke="#a9572a" stroke-width="2"/>
+    </g>
+
+    <path d="M275 235 L225 215 L250 250 L218 268 L285 280 Z" fill="#fffdf7" stroke="#c8d5d8" stroke-width="3"/>
+
+    <path d="M395 240 C415 210 418 170 445 145 C460 132 482 138 488 155 C465 175 460 215 445 245 C430 260 410 255 395 240 Z" fill="#fffdf7" stroke="#c8d5d8" stroke-width="3"/>
+
+    <ellipse cx="360" cy="245" rx="100" ry="70" fill="#fffdf7" stroke="#c8d5d8" stroke-width="3"/>
+
+    <g id="wing">
+      <path d="M300 220 C340 190 410 198 430 235 C405 275 340 292 295 260 C280 248 285 232 300 220 Z" fill="#dbe7ea" stroke="#9fb3ba" stroke-width="3"/>
+      <path d="M315 246 Q355 270 405 248" fill="none" stroke="#9fb3ba" stroke-width="3"/>
+      <path d="M325 260 Q360 280 395 265" fill="none" stroke="#9fb3ba" stroke-width="3"/>
+      <path d="M340 216 Q370 230 400 224" fill="none" stroke="#b7c9ce" stroke-width="3"/>
+    </g>
+
+    <ellipse cx="475" cy="135" rx="48" ry="42" fill="#fffdf7" stroke="#c8d5d8" stroke-width="3"/>
+
+    <g id="pouch">
+      <path d="M503 143 C555 148 625 153 681 161 C668 203 628 238 578 238 C539 234 512 204 499 166 Z" fill="#f4a261" stroke="#c66a2e" stroke-width="3"/>
+      <path d="M521 176 C558 201 612 207 652 180" fill="none" stroke="#d77d35" stroke-width="3"/>
+    </g>
+
+    <g id="beak">
+      <path d="M500 112 L690 140 Q705 146 692 157 L505 145 Z" fill="#ffd166" stroke="#c66a2e" stroke-width="3"/>
+      <path d="M522 124 L674 144" fill="none" stroke="#fff2b2" stroke-width="4"/>
+    </g>
+
+    <circle cx="485" cy="120" r="7" fill="#20313b"/>
+    <circle cx="487" cy="118" r="2" fill="#ffffff"/>
+  </g>
+</svg>
+</body>
+</html>

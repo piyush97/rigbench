@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autopilot Snake</title>
+  <style>
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: #0b1020;
+      color: #e5e7eb;
+      font-family: system-ui, sans-serif;
+    }
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    main {
+      padding: 16px;
+      text-align: center;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 22px;
+    }
+    #hud {
+      margin-bottom: 10px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    canvas {
+      display: block;
+      width: 512px;
+      max-width: 90vw;
+      height: auto;
+      border: 2px solid #334155;
+      border-radius: 6px;
+      background: #111827;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Autopilot Snake</h1>
+    <div id="hud"></div>
+    <canvas id="game" width="512" height="512"></canvas>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+
+      const GRID = 16;
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const hud = document.getElementById('hud');
+      const CELL = canvas.width / GRID;
+      const DIRS = [
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: -1, y: 0 },
+        { x: 0, y: -1 }
+      ];
+
+      let snake;
+      let food;
+      let deaths = 0;
+      let moves = 0;
+      let score = 0;
+      let bestScore = 0;
+
+      const key = p => p.x * GRID + p.y;
+      const fromKey = k => ({ x: Math.floor(k / GRID), y: k % GRID });
+      const same = (a, b) => a.x === b.x && a.y === b.y;
+
+      function initialSnake() {
+        return [
+          { x: 7, y: 8 },
+          { x: 6, y: 8 },
+          { x: 5, y: 8 }
+        ];
+      }
+
+      function spawnFood() {
+        const free = [];
+        for (let y = 0; y < GRID; y++) {
+          for (let x = 0; x < GRID; x++) {
+            const p = { x, y };
+            if (!snake.some(segment => same(segment, p))) free.push(p);
+          }
+        }
+
+        // A full board is a win; start another run while preserving stats.
+        if (free.length === 0) {
+          snake = initialSnake();
+          score = 0;
+          spawnFood();
+          return;
+        }
+
+        food = free[Math.floor(Math.random() * free.length)];
+      }
+
+      function resetGame() {
+        snake = initialSnake();
+        score = 0;
+        spawnFood();
+        draw();
+      }
+
+      // Body cells that cannot be entered during the next move. The head is
+      // excluded, and the tail is excluded because it will normally move.
+      function bodyBlockSet(s, includeTail = false) {
+        const blocked = new Set();
+        const end = includeTail ? s.length : s.length - 1;
+        for (let i = 1; i < end; i++) blocked.add(key(s[i]));
+        return blocked;
+      }
+
+      function bfs(start, target, blocked) {
+        const queue = [start];
+        const previous = new Map();
+        previous.set(start, -1);
+
+        for (let i = 0; i < queue.length; i++) {
+          const current = queue[i];
+          if (current === target) break;
+
+          const p = fromKey(current);
+          for (const d of DIRS) {
+            const nx = p.x + d.x;
+            const ny = p.y + d.y;
+            if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) continue;
+
+            const nextKey = nx * GRID + ny;
+            if (blocked.has(nextKey) || previous.has(nextKey)) continue;
+
+            previous.set(nextKey, current);
+            queue.push(nextKey);
+          }
+        }
+
+        if (!previous.has(target)) return null;
+
+        const path = [];
+        let current = target;
+        while (current !== start) {
+          path.push(current);
+          current = previous.get(current);
+          if (current === undefined) return null;
+        }
+        path.reverse();
+        return path.map(k => fromKey(k));
+      }
+
+      function validMove(next) {
+        if (next.x < 0 || next.x >= GRID || next.y < 0 || next.y >= GRID) {
+          return false;
+        }
+
+        const eating = same(next, food);
+        const end = eating ? snake.length : snake.length - 1;
+        for (let i = 0; i < end; i++) {
+          if (same(next, snake[i])) return false;
+        }
+        return true;
+      }
+
+      function simulateMove(next) {
+        const nextSnake = [next, ...snake];
+        if (!same(next, food)) nextSnake.pop();
+        return nextSnake;
+      }
+
+      // Estimate how much free space remains reachable after a move.
+      function reachableSpace(s) {
+        const blocked = bodyBlockSet(s);
+        const start = key(s[0]);
+        const seen = new Set([start]);
+        const queue = [start];
+
+        for (let i = 0; i < queue.length; i++) {
+          const p = fromKey(queue[i]);
+          for (const d of DIRS) {
+            const nx = p.x + d.x;
+            const ny = p.y + d.y;
+            if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) continue;
+
+            const nextKey = nx * GRID + ny;
+            if (blocked.has(nextKey) || seen.has(nextKey)) continue;
+
+            seen.add(nextKey);
+            queue.push(nextKey);
+          }
+        }
+        return seen.size;
+      }
+
+      function safeMove(next) {
+        if (!validMove(next)) return false;
+        const nextSnake = simulateMove(next);
+        return reachableSpace(nextSnake) >= nextSnake.length;
+      }
+
+      function chooseMove() {
+        const head = snake[0];
+        const directPath = bfs(
+          key(head),
+          key(food),
+          bodyBlockSet(snake)
+        );
+
+        if (directPath && directPath.length > 0) {
+          const next = directPath[0];
+          if (safeMove(next)) return next;
+        }
+
+        // Try safe first steps that still have a route to the food. This
+        // avoids taking an unsafe shortest path when another route exists.
+        const options = [];
+        for (const d of DIRS) {
+          const next = { x: head.x + d.x, y: head.y + d.y };
+          if (!validMove(next)) continue;
+
+          const eating = same(next, food);
+          const nextSnake = simulateMove(next);
+          const area = reachableSpace(nextSnake);
+          if (area < nextSnake.length) continue;
+
+          if (eating) return next;
+
+          const route = bfs(
+            key(nextSnake[0]),
+            key(food),
+            bodyBlockSet(nextSnake)
+          );
+          if (route && route.length > 0) {
+            options.push({ next, distance: route.length, area });
+          }
+        }
+
+        if (options.length > 0) {
+          options.sort((a, b) =>
+            a.distance - b.distance || b.area - a.area
+          );
+          return options[0].next;
+        }
+
+        // If the food is unreachable, follow the tail when possible.
+        if (snake.length > 1) {
+          const tailPath = bfs(
+            key(head),
+            key(snake[snake.length - 1]),
+            bodyBlockSet(snake)
+          );
+          if (tailPath && tailPath.length > 0) {
+            const next = tailPath[0];
+            if (safeMove(next)) return next;
+          }
+        }
+
+        // Last-resort fallback: take the valid move with the most space,
+        // preferring safe moves and then moves toward the tail.
+        let best = null;
+        const tail = snake[snake.length - 1];
+
+        for (const d of DIRS) {
+          const next = { x: head.x + d.x, y: head.y + d.y };
+          if (!validMove(next)) continue;
+
+          const nextSnake = simulateMove(next);
+          const area = reachableSpace(nextSnake);
+          const safe = area >= nextSnake.length;
+          const tailDistance =
+            Math.abs(next.x - tail.x) + Math.abs(next.y - tail.y);
+          const value =
+            (safe ? 1000000 : 0) + area * 100 - tailDistance;
+
+          if (!best || value > best.value) best = { next, value };
+        }
+
+        return best ? best.next : null;
+      }
+
+      function draw() {
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= GRID; i++) {
+          const p = i * CELL;
+          ctx.beginPath();
+          ctx.moveTo(p, 0);
+          ctx.lineTo(p, canvas.height);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(0, p);
+          ctx.lineTo(canvas.width, p);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(
+          (food.x + 0.5) * CELL,
+          (food.y + 0.5) * CELL,
+          CELL * 0.32,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        for (let i = snake.length - 1; i >= 0; i--) {
+          const p = snake[i];
+          const inset = i === 0 ? 2 : 3;
+          ctx.fillStyle = i === 0 ? '#a3e635' : '#22c55e';
+          ctx.fillRect(
+            p.x * CELL + inset,
+            p.y * CELL + inset,
+            CELL - inset * 2,
+            CELL - inset * 2
+          );
+        }
+
+        hud.textContent =
+          `Score: ${score}  Best: ${bestScore}  ` +
+          `Length: ${snake.length}  Deaths: ${deaths}  Moves: ${moves}`;
+      }
+
+      function die() {
+        deaths++;
+        resetGame();
+      }
+
+      function tick() {
+        const next = chooseMove();
+        if (!next || !validMove(next)) {
+          die();
+          return;
+        }
+
+        const eating = same(next, food);
+        snake.unshift(next);
+
+        if (eating) {
+          score++;
+          bestScore = Math.max(bestScore, score);
+          spawnFood();
+        } else {
+          snake.pop();
+        }
+
+        moves++;
+        draw();
+      }
+
+      resetGame();
+
+      window.__rig = () => ({
+        length: snake.length,
+        deaths,
+        moves,
+        food: [food.x, food.y],
+        head: [snake[0].x, snake[0].y],
+        body: snake.map(p => [p.x, p.y])
+      });
+
+      setInterval(tick, 1000 / 30);
+    })();
+  </script>
+</body>
+</html>

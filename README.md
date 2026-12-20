@@ -121,6 +121,7 @@ Write-ups of each comparison live in [`docs/`](docs/). All runs are on an RTX 50
 | 2026-12-13 | [KV cache int8 vs nvfp4, and a 64K thinking budget](docs/2026-12-13-kv-int8-vs-nvfp4.md) | Keep `kv int8` (+1.9 pts, not significant, ~5% slower); a bigger thinking budget doesn't help |
 | 2026-12-13 | [Swift vs Qwen4 Unbound 1.4](docs/2026-12-13-swift-vs-unbound.md) | A tie (+0.5 pts for Unbound); Swift is stronger on hard code, Unbound on agentic tasks and speed |
 | 2026-12-14 | [Swift 1.5 Flash-Next IQ3_S vs Swift Qwen4 NVFP4](docs/2026-12-14-swift15-iq3s-vs-swift-nvfp4.md) | A tie (+0.6 pts for the flash quant, not significant); flash decodes ~2.7x slower, so keep Swift Qwen4 NVFP4 |
+| 2026-12-19 | [Mistral 5 Nano Preview MXFP4 vs the Qwen4 models](docs/2026-12-19-mistral5-nano-vs-qwen.md) | Mistral is best so far (+5.1 to +5.7 pts, significant), led by creative and shell, but ~5x slower per task; a 64K output cap adds +3.2 pts on hard tasks (not significant) |
 
 ## License
 
