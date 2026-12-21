@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="UTF-8" />
+<title>Pelican Riding a Bicycle</title>
+<script>
+window.__rig = () => {
+  const box = (id) => {
+    const el = document.getElementById(id);
+    if (!el) return { x: 0, y: 0, w: 0, h: 0 };
+    const b = el.getBBox();
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  };
+  return {
+    bicycle: box('bicycle'),
+    'front-wheel': box('front-wheel'),
+    'back-wheel': box('back-wheel'),
+    pelican: box('pelican'),
+    beak: box('beak'),
+    pouch: box('pouch'),
+    wing: box('wing'),
+    legs: box('legs'),
+    elements: document.querySelectorAll('svg circle, svg ellipse, svg line, svg path, svg rect, svg polyline, svg polygon').length
+  };
+};
+</script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="A pelican riding a bicycle, side view">
+  <rect x="0" y="0" width="800" height="600" fill="#e0f2fe" />
+  <circle cx="688" cy="88" r="38" fill="#fde68a" stroke="#f59e0b" stroke-width="3" />
+  <ellipse cx="130" cy="92" rx="58" ry="18" fill="#ffffff" />
+  <ellipse cx="168" cy="82" rx="38" ry="15" fill="#ffffff" />
+  <ellipse cx="250" cy="523" rx="88" ry="7" fill="#cbd5e1" opacity="0.7" />
+  <ellipse cx="550" cy="523" rx="88" ry="7" fill="#cbd5e1" opacity="0.7" />
+  <line x1="80" y1="520" x2="720" y2="520" stroke="#64748b" stroke-width="4" stroke-linecap="round" />
+
+  <g id="bicycle" stroke-linecap="round" stroke-linejoin="round">
+    <g id="back-wheel">
+      <circle cx="250" cy="450" r="70" fill="none" stroke="#1f2937" stroke-width="8" />
+      <circle cx="250" cy="450" r="62" fill="none" stroke="#9ca3af" stroke-width="3" />
+      <line x1="250" y1="450" x2="312" y2="450" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="303.7" y2="481" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="281" y2="503.7" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="250" y2="512" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="219" y2="503.7" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="196.3" y2="481" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="188" y2="450" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="196.3" y2="419" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="219" y2="396.3" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="250" y2="388" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="281" y2="396.3" stroke="#6b7280" stroke-width="2" />
+      <line x1="250" y1="450" x2="303.7" y2="419" stroke="#6b7280" stroke-width="2" />
+      <circle cx="250" cy="450" r="9" fill="#374151" stroke="#111827" stroke-width="2" />
+    </g>
+    <g id="front-wheel">
+      <circle cx="550" cy="450" r="70" fill="none" stroke="#1f2937" stroke-width="8" />
+      <circle cx="550" cy="450" r="62" fill="none" stroke="#9ca3af" stroke-width="3" />
+      <line x1="550" y1="450" x2="612" y2="450" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="603.7" y2="481" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="581" y2="503.7" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="550" y2="512" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="519" y2="503.7" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="496.3" y2="481" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="488" y2="450" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="496.3" y2="419" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="519" y2="396.3" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="550" y2="388" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="581" y2="396.3" stroke="#6b7280" stroke-width="2" />
+      <line x1="550" y1="450" x2="603.7" y2="419" stroke="#6b7280" stroke-width="2" />
+      <circle cx="550" cy="450" r="9" fill="#374151" stroke="#111827" stroke-width="2" />
+    </g>
+
+    <line x1="400" y1="438" x2="250" y2="458" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4" />
+    <line x1="340" y1="292" x2="518" y2="268" stroke="#dc2626" stroke-width="7" />
+    <line x1="528" y1="318" x2="400" y2="430" stroke="#dc2626" stroke-width="7" />
+    <line x1="340" y1="292" x2="400" y2="430" stroke="#dc2626" stroke-width="7" />
+    <line x1="348" y1="300" x2="250" y2="450" stroke="#dc2626" stroke-width="6" />
+    <line x1="400" y1="430" x2="250" y2="450" stroke="#dc2626" stroke-width="6" />
+    <line x1="530" y1="320" x2="550" y2="450" stroke="#dc2626" stroke-width="6" />
+    <line x1="518" y1="268" x2="530" y2="320" stroke="#991b1b" stroke-width="8" />
+    <line x1="340" y1="292" x2="334" y2="274" stroke="#374151" stroke-width="6" />
+    <line x1="518" y1="268" x2="510" y2="242" stroke="#374151" stroke-width="6" />
+    <path d="M 484 236 Q 510 226 536 238" fill="none" stroke="#111827" stroke-width="6" />
+    <path d="M 304 270 Q 334 260 364 270 Q 362 280 334 283 Q 310 282 304 270 Z" fill="#92400e" stroke="#78350f" stroke-width="2" />
+    <circle cx="400" cy="430" r="8" fill="#374151" stroke="#111827" stroke-width="2" />
+    <line x1="400" y1="430" x2="368" y2="402" stroke="#374151" stroke-width="6" />
+    <line x1="400" y1="430" x2="433" y2="458" stroke="#374151" stroke-width="6" />
+    <rect x="348" y="397" width="38" height="9" rx="3" fill="#111827" />
+    <rect x="418" y="454" width="38" height="9" rx="3" fill="#111827" />
+  </g>
+
+  <g id="pelican" stroke-linejoin="round">
+    <g id="legs" stroke-linecap="round">
+      <line x1="330" y1="275" x2="367" y2="400" stroke="#64748b" stroke-width="6" />
+      <line x1="370" y1="275" x2="434" y2="455" stroke="#475569" stroke-width="7" />
+      <ellipse cx="330" cy="268" rx="20" ry="13" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+      <ellipse cx="370" cy="268" rx="20" ry="13" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" />
+      <path d="M 350 398 L 384 398 L 390 406 L 384 412 L 350 412 Z" fill="#f59e0b" stroke="#d97706" stroke-width="2" />
+      <path d="M 418 453 L 452 453 L 458 461 L 452 467 L 418 467 Z" fill="#f59e0b" stroke="#d97706" stroke-width="2" />
+    </g>
+
+    <path d="M 232 188 L 282 170 L 278 198 L 234 212 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+    <line x1="245" y1="195" x2="275" y2="186" stroke="#94a3b8" stroke-width="2" />
+    <ellipse cx="335" cy="205" rx="115" ry="62" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+    <ellipse cx="395" cy="210" rx="45" ry="45" fill="#f1f5f9" />
+    <path d="M 415 240 Q 440 190 452 150 Q 458 122 478 108 L 508 112 Q 502 140 490 175 Q 478 215 452 242 Q 435 250 415 240 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+
+    <g id="wing">
+      <path d="M 265 185 Q 350 145 435 185 Q 445 230 380 255 Q 300 260 265 225 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+      <path d="M 295 200 Q 360 180 425 195" fill="none" stroke="#94a3b8" stroke-width="2" />
+      <path d="M 300 220 Q 360 205 420 215" fill="none" stroke="#94a3b8" stroke-width="2" />
+      <path d="M 315 238 Q 360 230 400 232" fill="none" stroke="#94a3b8" stroke-width="2" />
+    </g>
+
+    <ellipse cx="488" cy="108" rx="34" ry="23" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+    <circle cx="498" cy="103" r="5.5" fill="#111827" />
+    <circle cx="500" cy="101" r="1.8" fill="#ffffff" />
+
+    <g id="pouch">
+      <path d="M 503 121 C 545 140 585 138 610 128 C 618 155 600 182 565 190 C 530 196 505 170 503 140 Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="2" />
+      <path d="M 520 145 Q 560 165 600 140" fill="none" stroke="#f59e0b" stroke-width="2" />
+    </g>
+
+    <g id="beak">
+      <path d="M 500 98 L 668 118 Q 672 124 668 130 L 502 122 Q 500 110 500 98 Z" fill="#f59e0b" stroke="#d97706" stroke-width="2" />
+      <path d="M 640 118 L 668 122 Q 672 126 668 131 L 640 130 Z" fill="#d97706" />
+    </g>
+  </g>
+</svg>
+</body>
+</html>
