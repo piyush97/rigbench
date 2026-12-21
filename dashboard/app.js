@@ -146,7 +146,8 @@ function renderRunList() {
   const list = $("#run-list");
   list.replaceChildren();
   const groups = new Map();
-  for (const run of RUNS) {
+  // model runs by day first; harness runs, which have their own tab, go last
+  for (const run of [...RUNS.filter((r) => !isHarness(r)), ...RUNS.filter(isHarness)]) {
     const day = (isHarness(run) ? "Harnesses · " : "") + (started(run).slice(0, 10) || "undated");
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(run);
