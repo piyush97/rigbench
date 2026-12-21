@@ -3,6 +3,7 @@
 
 import { h, seriesColor, hbars, stacked, dotPlot, scatter, stripPlot, wireTooltips } from "./charts.js";
 import { renderReport } from "./report.js";
+import { renderHarness } from "./harness.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MAX_RUNS = 6;
@@ -98,10 +99,15 @@ function paired(aRows, bRows) {
 // ---------- runs and selection ----------
 const label = (run) => run.meta.label || run.id;
 const started = (run) => run.meta.started || "";
+const isHarness = (run) => run.meta.kind === "harness";
 function runFacts(run) {
   const m = run.meta, n = m.notes || {};
   const seeds = [...new Set(run.rows.map((r) => r.seed))].sort((a, b) => a - b);
   const engine = (n.engine || "").replace(/^basalt-/, "");
+  if (isHarness(run)) {
+    const ver = (m.harness_version || "").match(/\d+\.\d+(\.\d+)?/)?.[0];
+    return [`${m.harness_title || m.harness}${ver ? " " + ver : ""}`, m.model, `${run.rows.length} attempts`, `seeds ${seeds.join(",")}`];
+  }
   return [
     m.model,
     n.kv && `kv ${n.kv}`,
@@ -114,7 +120,8 @@ function runFacts(run) {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   // links from before the report view existed carry runs= and should land on the comparison
-  state.page = p.get("view") === "compare" || (!p.has("view") && p.has("runs")) ? "compare" : "report";
+  state.page = p.get("view") === "compare" || (!p.has("view") && p.has("runs")) ? "compare"
+    : p.get("view") === "harness" && RUNS.some(isHarness) ? "harness" : "report";
   const sel = (p.get("runs") || "").split(",").filter((id) => BY_ID.has(id));
   if (sel.length) {
     state.selected = sel.slice(0, MAX_RUNS);
@@ -140,7 +147,7 @@ function renderRunList() {
   list.replaceChildren();
   const groups = new Map();
   for (const run of RUNS) {
-    const day = started(run).slice(0, 10) || "undated";
+    const day = (isHarness(run) ? "Harnesses · " : "") + (started(run).slice(0, 10) || "undated");
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(run);
   }
@@ -283,6 +290,15 @@ function speedMetrics(eff) {
     ["Decode in tasks (median)", "tok/s", (id) => median(eff.get(id).map((r) => r.decode_tps)), num0, false],
     ["Wall time per task (median)", "s, lower is better", (id) => median(eff.get(id).map((r) => r.elapsed)), num1, true],
     ["Thinking per task (median)", "tokens", (id) => median(eff.get(id).map((r) => r.reasoning_tokens)), num0, true],
+    ...(lastSel?.some((id) => isHarness(BY_ID.get(id))) ? [
+      ["Model requests per task (median)", "requests", (id) => median(eff.get(id).map((r) => r.turns)), num0, true],
+      ["Harness overhead: first prompt (median)", "tokens", (id) => median(eff.get(id).map((r) => r.first_prompt_tokens)), num0, true],
+      ["Prompt tokens per task (median)", "tokens", (id) => median(eff.get(id).map((r) => r.prompt_tokens)), num0, true],
+      ["Prompt tokens served from cache", "%", (id) => {
+        const rows = eff.get(id), p = rows.reduce((a, r) => a + (r.prompt_tokens || 0), 0);
+        return p ? rows.reduce((a, r) => a + (r.cached_tokens || 0), 0) / p : null;
+      }, { format: (v) => pct0.format(v) }, false],
+    ] : []),
   ];
 }
 function renderSpeed(sel, eff) {
@@ -311,10 +327,12 @@ function renderSpeed(sel, eff) {
 
 // ---------- charts ----------
 const HARD = () => (HARD.set ??= new Set(Object.entries(DATA.tasks).filter(([, x]) => x.tags.includes("hard")).map(([k]) => k)));
+// model runs that ran (nearly) the whole task set; harness runs have their own view and task set
 const fullTaskRuns = () => {
+  const runs = RUNS.filter((r) => !isHarness(r));
   const n = (run) => new Set(run.rows.map((r) => r.task)).size;
-  const most = Math.max(...RUNS.map(n));
-  return RUNS.filter((r) => n(r) >= most * 0.9);
+  const most = Math.max(...runs.map(n));
+  return runs.filter((r) => n(r) >= most * 0.9);
 };
 
 function renderKey(sel) {
@@ -422,6 +440,8 @@ const DIST = {
   reasoning_tokens: { name: "Thinking tokens", fmt: (v) => (v >= 1000 ? `${num1.format(v / 1000)}K` : num0.format(v)) },
   completion_tokens: { name: "Output tokens", fmt: (v) => (v >= 1000 ? `${num1.format(v / 1000)}K` : num0.format(v)) },
   decode_tps: { name: "Decode", fmt: (v) => `${num0.format(v)} tok/s` },
+  prompt_tokens: { name: "Prompt tokens", fmt: (v) => (v >= 1000 ? `${num0.format(v / 1000)}K` : num0.format(v)) },
+  turns: { name: "Model requests", fmt: (v) => num0.format(v) },
 };
 function renderStrip(sel, eff) {
   const box = $("#strip");
@@ -719,9 +739,15 @@ function attemptView(run, r, prompt) {
       stat("First answer token", r.ttfat != null ? `${num2.format(r.ttfat)} s` : null),
       stat("Decode", r.decode_tps != null ? `${num0.format(r.decode_tps)} tok/s` : null),
       stat("Finish", r.finish),
-      stat("Turns · tool calls", r.turns != null ? `${r.turns} · ${r.tool_calls ?? 0}` : null)),
+      stat(isHarness(run) ? "Model requests · tool calls" : "Turns · tool calls", r.turns != null ? `${r.turns} · ${r.tool_calls ?? 0}` : null),
+      stat("Cached prompt tokens", r.cached_tokens != null ? num0.format(r.cached_tokens) : null),
+      stat("First prompt (harness overhead)", r.first_prompt_tokens != null ? num0.format(r.first_prompt_tokens) : null),
+      stat("Largest prompt", r.max_prompt_tokens != null ? num0.format(r.max_prompt_tokens) : null),
+      stat("Failed requests", r.request_errors ? String(r.request_errors) : null)),
     reviewBlock(key, v, r.score ?? 0),
   ];
+  const files = run.files?.[`${r.task}-s${r.seed}`];
+  if (files?.["workspace.diff"]) out.push(lazyFile("What the harness changed", files["workspace.diff"], true));
   const shot = run.shots?.[`${r.task}-s${r.seed}`];
   if (shot) out.push(h("div", { class: "block" }, h("h3", {}, "Screenshot"),
     h("img", { class: "shot", src: `../${shot}`, alt: `Last frame of the page the model wrote for ${r.task}, seed ${r.seed}`, loading: "lazy" })));
@@ -733,11 +759,28 @@ function attemptView(run, r, prompt) {
     h("div", { class: "trace" }, r.trace.map((c) => h("div", { class: "call" },
       h("b", {}, `${c.turn != null ? `turn ${c.turn} · ` : ""}${c.tool}`), `(${JSON.stringify(c.args ?? {})})\n→ `,
       trunc(typeof c.result === "string" ? c.result : JSON.stringify(c.result), 2000))))));
+  for (const [name, title] of [["stdout.txt", "Harness output (stdout)"], ["stderr.txt", "Harness log (stderr)"]])
+    if (files?.[name]) out.push(lazyFile(title, files[name]));
   out.push(h("details", { class: "block" }, h("summary", {}, "Prompt"),
     h("p", { class: "muted", style: { "font-size": "12px", "margin-block-end": "6px" } },
       "Rebuilt from the current task code with this seed, so it can differ from what the model saw if the task changed since the run."),
     h("pre", { class: "text" }, prompt || "(not available; rebuild with python3 -m rigbench dashboard)")));
   return out;
+}
+// a <details> that fetches its file the first time it opens
+function lazyFile(title, path, open = false) {
+  const pre = h("pre", { class: "text" }, "Loading…");
+  const d = h("details", { class: "block", open }, h("summary", {}, title), pre);
+  const load = () => {
+    if (d.dataset.loaded) return;
+    d.dataset.loaded = "1";
+    fetch(`../${path}`).then((res) => (res.ok ? res.text() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((t) => { pre.textContent = t.trim() ? (t.length > 200_000 ? t.slice(-200_000) : t) : "(empty)"; })
+      .catch((e) => { pre.textContent = `Couldn't load ${path} (${e.message}).`; });
+  };
+  d.addEventListener("toggle", () => { if (d.open) load(); });
+  if (open) load();
+  return d;
 }
 function reviewBlock(key, v, graderScore) {
   const saved = h("span", { class: "saved", "aria-live": "polite" }, v.at ? `Saved ${new Date(v.at).toLocaleString()}` : "");
@@ -833,13 +876,16 @@ function renderTasksOnly() { if (lastSel?.length) renderTasks(lastSel, lastEff);
 
 // ---------- render ----------
 function reportApi() {
-  return { DATA, runs: fullTaskRuns(), allRuns: RUNS, rowsOf, weighted, paired, mean, median,
+  return { DATA, runs: fullTaskRuns(), allRuns: RUNS.filter((r) => !isHarness(r)), rowsOf, weighted, paired, mean, median,
     applied: state.apply, openCompare };
 }
+function harnessApi() {
+  return { DATA, runs: RUNS.filter(isHarness), rowsOf, mean, median, openAttempt, openCompare, rerender: render };
+}
 // jump from the report into the comparison: the given runs (plus the leader, as baseline) and a task filter
-function openCompare(ids, filter = {}) {
-  const leader = fullTaskRuns().map((r) => ({ id: r.id, t: weighted(rowsOf(r)).total }))
-    .sort((a, b) => b.t - a.t)[0]?.id;
+function openCompare(ids, filter = {}, { leader: withLeader = true } = {}) {
+  const leader = withLeader ? fullTaskRuns().map((r) => ({ id: r.id, t: weighted(rowsOf(r)).total }))
+    .sort((a, b) => b.t - a.t)[0]?.id : null;
   const pick = [...new Set([leader, ...ids].filter(Boolean))].slice(0, MAX_RUNS);
   state.selected = pick;
   state.base = pick[0];
@@ -854,9 +900,9 @@ function openCompare(ids, filter = {}) {
   requestAnimationFrame(() => $("#tasks-sec").scrollIntoView({ block: "start" }));
 }
 function applyPage() {
-  const report = state.page === "report";
-  $("#report").hidden = !report;
-  $("#compare").hidden = report;
+  $("#report").hidden = state.page !== "report";
+  $("#harness").hidden = state.page !== "harness";
+  $("#compare").hidden = state.page !== "compare";
   for (const a of document.querySelectorAll(".views a")) {
     if (a.dataset.view === state.page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -865,6 +911,7 @@ function applyPage() {
 function render() {
   applyPage();
   if (state.page === "report") { renderReport($("#report"), reportApi()); return; }
+  if (state.page === "harness") { renderHarness($("#harness"), harnessApi()); return; }
   const sel = orderedSelection();
   const has = sel.length > 0;
   $("#empty").hidden = has;
@@ -907,6 +954,7 @@ async function main() {
       .filter(Boolean).join(" · ");
   }
 
+  $("#tab-harness").hidden = !RUNS.some(isHarness);
   for (const a of document.querySelectorAll(".views a")) {
     a.addEventListener("click", (e) => {
       e.preventDefault();
@@ -936,7 +984,10 @@ async function main() {
   update();
   if (deep) {
     const [rid, task, seed] = deep.split("|");
-    if (BY_ID.has(rid) && task) { state.page = "compare"; update(); openAttempt(rid, task, seed ? Number(seed) : undefined); }
+    if (BY_ID.has(rid) && task) {
+      if (state.page === "report") { state.page = "compare"; update(); }
+      openAttempt(rid, task, seed ? Number(seed) : undefined);
+    }
   }
 }
 main();

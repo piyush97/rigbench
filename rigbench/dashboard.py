@@ -22,7 +22,9 @@ from .registry import load_suites, rng_for
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SLIM = ("task", "suite", "seed", "score", "detail", "turns", "tool_calls", "finish", "completion_tokens",
-        "reasoning_tokens", "prompt_tokens", "ttft", "ttfat", "elapsed", "decode_tps")
+        "reasoning_tokens", "prompt_tokens", "ttft", "ttfat", "elapsed", "decode_tps",
+        # harness runs only
+        "cached_tokens", "first_prompt_tokens", "max_prompt_tokens", "request_errors", "model_time")
 PROMPT_CHARS = 6000
 
 
@@ -36,15 +38,20 @@ def _runs(results_dir: str):
         rows = [json.loads(l) for l in open(rows_p) if l.strip()]
         if not rows:
             continue
-        shots = {}
+        shots, files = {}, {}
         art = os.path.join(d, "artifacts")
         if os.path.isdir(art):
             for sub in sorted(os.listdir(art)):
+                kept = [p for p in ("workspace.diff", "stdout.txt", "stderr.txt", "requests.json")
+                        if os.path.isfile(os.path.join(art, sub, p))]
+                if kept:  # harness runs: what the harness changed and what it printed
+                    files[sub] = {p: f"results/{name}/artifacts/{sub}/{p}" for p in kept}
                 pngs = sorted((p for p in os.listdir(os.path.join(art, sub)) if p.startswith("shot-") and p.endswith(".png")),
                               key=lambda p: int(p[5:-4]) if p[5:-4].isdigit() else 0)
                 if pngs:
                     shots[sub] = f"results/{name}/artifacts/{sub}/{pngs[-1]}"
-        yield {"id": name, "meta": meta, "rows": [{k: r.get(k) for k in SLIM} for r in rows], "shots": shots}
+        slim = [{k: r.get(k) for k in SLIM if k in r} for r in rows]
+        yield {"id": name, "meta": meta, "rows": slim, "shots": shots, "files": files}
 
 
 def _prompt_text(case) -> str:
@@ -64,6 +71,7 @@ def _prompt_text(case) -> str:
 def build(out_dir: str | None = None, profile_name: str = "piyush") -> str:
     out_dir = out_dir or os.path.join(HERE, "dashboard", "data")
     os.makedirs(out_dir, exist_ok=True)
+    from .harness.tasks import WS_TASKS
     tasks = load_suites()
     runs = list(_runs(os.path.join(HERE, "results")))
 
@@ -75,7 +83,7 @@ def build(out_dir: str | None = None, profile_name: str = "piyush") -> str:
     data = {
         "weights": weights,
         "profile": profile_name,
-        "tasks": {t.id: {"title": t.title, "suite": t.suite, "tags": list(t.tags)} for t in tasks.values()},
+        "tasks": {t.id: {"title": t.title, "suite": t.suite, "tags": list(t.tags)} for t in [*tasks.values(), *WS_TASKS.values()]},
         "runs": runs,
         "verdicts": verdicts,
     }
@@ -85,6 +93,11 @@ def build(out_dir: str | None = None, profile_name: str = "piyush") -> str:
     prompts = {}
     wanted = {(r["task"], r["seed"]) for run in runs for r in run["rows"]}
     for tid, seed in sorted(wanted):
+        if tid in WS_TASKS:
+            case = WS_TASKS[tid].build(rng_for(seed, tid))
+            listing = "\n".join(f"  {p}" for p in sorted(case.files))
+            prompts[f"{tid}|{seed}"] = f"[user]\n{case.prompt}\n\n[workspace files]\n{listing}"
+            continue
         if tid not in tasks:
             continue
         try:

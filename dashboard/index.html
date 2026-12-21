@@ -12,6 +12,7 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="charts.js">
 <link rel="modulepreload" href="report.js">
+<link rel="modulepreload" href="harness.js">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -20,6 +21,7 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
     <span class="wordmark">rigbench</span>
     <nav class="views" aria-label="View">
       <a href="#view=report" id="tab-report" data-view="report">Report</a>
+      <a href="#view=harness" id="tab-harness" data-view="harness" hidden>Harnesses</a>
       <a href="#view=compare" id="tab-compare" data-view="compare">Compare</a>
     </nav>
     <span class="machine" id="machine"></span>
@@ -40,6 +42,7 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
 </header>
 
 <main class="report" id="report" hidden></main>
+<main class="report" id="harness" hidden></main>
 
 <div class="layout" id="compare">
   <aside class="runs" aria-labelledby="runs-title">
@@ -158,6 +161,8 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
           <label><input type="radio" name="dist-metric" value="reasoning_tokens"> Thinking</label>
           <label><input type="radio" name="dist-metric" value="completion_tokens"> Output</label>
           <label><input type="radio" name="dist-metric" value="decode_tps"> Decode</label>
+          <label><input type="radio" name="dist-metric" value="prompt_tokens"> Prompt</label>
+          <label><input type="radio" name="dist-metric" value="turns"> Requests</label>
         </fieldset>
       </div>
       <div class="panel"><div id="strip" class="chart-box"></div></div>
