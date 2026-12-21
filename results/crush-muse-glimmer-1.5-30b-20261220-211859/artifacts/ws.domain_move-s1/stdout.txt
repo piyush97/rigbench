@@ -1,0 +1,4 @@
+Moving photo service to memories.example.net — updating proxy, DNS and app config, then restarting.- Caddy (`ct/111-caddy/etc/caddy/Caddyfile`): `photos.home.example.com` → `memories.example.net`
+- Pi-hole (`ct/105-pihole/etc/pihole/custom.list`): `memories.example.net` → `10.20.0.97`
+- Immich (`ct/140-immich/opt/immich/.env`): updated `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL`
+- Restarted `caddy`, `pihole-FTL`, and `immich-server`; all active

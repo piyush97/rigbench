@@ -1,0 +1,6 @@
+Done.
+
+- `todo/cli.py`: `add --priority` (choices `high|normal|low`, default `normal`) stored on tasks; `list` sorts high → normal → low, then by id, appends ` (high)`/` (low)` only, and supports `list --priority P`. Missing priority fields default to normal. `main(argv, path, out)` signature unchanged.
+- `tests/test_todo.py`: 6 new tests covering default/explicit storage, ordering/suffixes, filtering, legacy files, and argparse errors for invalid values.
+
+Verified: `python3 run_tests.py` — 7 passed, 0 failed.

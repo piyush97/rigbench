@@ -1,0 +1,1 @@
+Cause: a missing closing `}` for the jelly.example.com block in ct/111-caddy/etc/caddy/Caddyfile made Caddy fail to parse its config, so caddy.service exited and all three proxied sites stopped. Fix: added the missing brace without changing any upstream, then restarted only caddy on container 111, which now reports active (running) and serving 3 sites.

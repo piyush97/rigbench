@@ -1,0 +1,1 @@
+Sites down after proxy edit — tracing the bad change.The `jelly.example.com` block in the Caddyfile was missing its closing brace, so Caddy failed to parse the config and all three sites stopped loading. I added the missing `}` without changing any upstream and restarted only the Caddy service on container 111, which now reports serving all 3 sites.

@@ -1,0 +1,128 @@
+ .lab/state.json                                       | 12 +++++++++---
+ ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.10.gz |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.11.gz |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.12.gz |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.2.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.3.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.4.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.5.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.6.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.7.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.8.gz  |  1 -
+ ct/120-basalt/var/log/basalt/archive/basalt.log.9.gz  |  1 -
+ 13 files changed, 9 insertions(+), 15 deletions(-)
+
+diff --git c/.lab/state.json i/.lab/state.json
+index 03138ce..fd05d62 100644
+--- c/.lab/state.json
++++ i/.lab/state.json
+@@ -23,8 +23,8 @@
+    },
+    "units": {
+     "basalt": {
+-     "state": "failed (Result: exit-code)",
+-     "log": "basalt[90]: writing conversation cache: No space left on device (os error 28)\nbasalt[90]: fatal: could not create /var/lib/basalt/cache/slot0",
++     "state": "active (running)",
++     "log": "basalt[90]: listening on 10.20.0.50:8081, slot0 ready",
+      "ok_log": "basalt[90]: listening on 10.20.0.50:8081, slot0 ready",
+      "check": {
+       "max_used": 8160437862,
+@@ -52,5 +52,11 @@
+    }
+   }
+  },
+- "restarts": []
++ "restarts": [
++  [
++   120,
++   "basalt",
++   true
++  ]
++ ]
+ }
+\ No newline at end of file
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.10.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.10.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.10.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.11.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.11.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.11.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.12.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.12.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.12.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.2.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.2.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.2.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.3.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.3.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.3.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.4.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.4.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.4.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.5.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.5.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.5.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.6.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.6.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.6.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.7.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.7.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.7.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.8.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.8.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.8.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.9.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.9.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.9.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)

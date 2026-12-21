@@ -1,0 +1,6 @@
+Hunting three hidden bugs — inspecting ledger code.Found two clear faults plus premature rounding in totals — fixing all three.All 4 tests pass (`python3 run_tests.py`).
+
+Root causes:
+1. Mutable default `memo=[]` in `Store.__init__` shared entries across instances.
+2. `day_of_week` used `% 6` instead of `% 7` for a 7-day cycle.
+3. `monthly_totals` rounded after each addition instead of rounding final totals.

@@ -1,0 +1,5 @@
+Fixed `slugify.py` — all 5 tests pass (`python3 run_tests.py`: 5 passed, 0 failed).
+
+Changes:
+- Strip leading/trailing hyphens after normalization (fixes `test_basic`, `test_trim` — e.g. `"Hello, World!"` no longer yields `hello-world-`).
+- Truncation now cuts at a word boundary: if the limit falls mid-word, back off to the last hyphen; if it falls exactly on a hyphen (or ends on one), keep the complete word. Falls back to a hard cut only when the first word alone exceeds `max_len`.

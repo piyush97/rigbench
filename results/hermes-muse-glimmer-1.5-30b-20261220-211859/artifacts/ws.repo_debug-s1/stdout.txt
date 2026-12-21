@@ -1,0 +1,7 @@
+All 4 tests pass (`python3 run_tests.py`: 4 passed, 0 failed), plus extra probes for store isolation and sub-cent rounding. No tests edited.
+
+The three root causes:
+
+1. `ledger/report.py: day_of_week` — used `% 6` instead of `% 7`, so weekdays wrapped incorrectly (e.g. 2026-01-04 returned 1 instead of 0).
+2. `ledger/store.py: Store.__init__` — mutable default `memo=[]` was shared by every default-constructed `Store`, leaking entries between instances.
+3. `ledger/report.py: monthly_totals` — rounded the running total to 2 decimals on every addition, discarding sub-cent amounts (e.g. 1.004 + 1.004 gave 2.0 instead of 2.01); now rounding happens once, on the final totals.

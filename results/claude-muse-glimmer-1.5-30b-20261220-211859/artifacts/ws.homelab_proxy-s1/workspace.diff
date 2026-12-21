@@ -1,0 +1,52 @@
+ .lab/state.json                  | 12 +++++++++---
+ ct/111-caddy/etc/caddy/Caddyfile |  1 +
+ 2 files changed, 10 insertions(+), 3 deletions(-)
+
+diff --git c/.lab/state.json i/.lab/state.json
+index 3eb87a7..db658eb 100644
+--- c/.lab/state.json
++++ i/.lab/state.json
+@@ -15,7 +15,7 @@
+    "ip": "10.20.0.97",
+    "units": {
+     "caddy": {
+-     "state": "failed (Result: exit-code)",
++     "state": "active (running)",
+      "ok_log": "caddy[901]: serving 3 sites",
+      "check": {
+       "file": "etc/caddy/Caddyfile",
+@@ -25,7 +25,7 @@
+       ],
+       "fail_log": "caddy[812]: Error: adapting config using caddyfile: /etc/caddy/Caddyfile:12 - Error during parsing: Unexpected '}' or missing '{' (site block not closed?)"
+      },
+-     "log": "caddy[812]: Error: adapting config using caddyfile: /etc/caddy/Caddyfile:12 - Error during parsing: Unexpected '}' or missing '{' (site block not closed?)\nsystemd[1]: caddy.service: Main process exited, code=exited, status=1/FAILURE"
++     "log": "caddy[901]: serving 3 sites"
+     }
+    }
+   },
+@@ -50,5 +50,11 @@
+    }
+   }
+  },
+- "restarts": []
++ "restarts": [
++  [
++   111,
++   "caddy",
++   true
++  ]
++ ]
+ }
+\ No newline at end of file
+diff --git c/ct/111-caddy/etc/caddy/Caddyfile i/ct/111-caddy/etc/caddy/Caddyfile
+index 41aa6cb..2dee676 100644
+--- c/ct/111-caddy/etc/caddy/Caddyfile
++++ i/ct/111-caddy/etc/caddy/Caddyfile
+@@ -8,6 +8,7 @@ ai.example.com {
+ 
+ jelly.example.com {
+ 	reverse_proxy 10.20.0.33:8096
++}
+ 
+ photos.example.com {
+ 	reverse_proxy 10.20.0.40:2283

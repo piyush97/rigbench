@@ -1,0 +1,1 @@
+Hunting the crash — tracing request, user, and time from logs.Found panic in job-5466 at 08:30:52, traced to req-e7abb7ad / u8751 — verifying it's the only crash before writing answer.Done

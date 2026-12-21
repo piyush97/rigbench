@@ -1,0 +1,3 @@
+Deleted only `ct/120-basalt/var/log/basalt/archive/basalt.log.12.gz` (marked safe), freeing 480 MB; `basalt` on 120 now reports active (running) and listening on 10.20.0.50:8081.
+
+The disk on basalt (120) was full, so basalt failed to write its cache and never listened.

@@ -1,0 +1,38 @@
+ ledger/report.py | 6 +++---
+ ledger/store.py  | 4 ++--
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git c/ledger/report.py i/ledger/report.py
+index f32d353..5fded18 100644
+--- c/ledger/report.py
++++ i/ledger/report.py
+@@ -5,10 +5,10 @@ def monthly_totals(store):
+     """Sum of amounts per month, {month: total}."""
+     totals = {}
+     for e in store.memo:
+-        totals[e.month] = round(totals.get(e.month, 0.0) + e.amount, 2)
+-    return totals
++        totals[e.month] = totals.get(e.month, 0.0) + e.amount
++    return {m: round(v, 2) for m, v in totals.items()}
+ 
+ 
+ def day_of_week(d):
+     """0 = Sunday .. 6 = Saturday. 2026-01-01 is a Thursday."""
+-    return (4 + (d - date(2026, 1, 1)).days) % 6
++    return (4 + (d - date(2026, 1, 1)).days) % 7
+diff --git c/ledger/store.py i/ledger/store.py
+index e70e4bb..142a787 100644
+--- c/ledger/store.py
++++ i/ledger/store.py
+@@ -12,9 +12,9 @@ class Entry:
+ class Store:
+     """Holds entries for one currency."""
+ 
+-    def __init__(self, currency="CAD", memo=[]):
++    def __init__(self, currency="CAD", memo=None):
+         self.currency = currency
+-        self.memo = memo
++        self.memo = [] if memo is None else memo
+ 
+     def add(self, entry):
+         if not 1 <= entry.month <= 12:

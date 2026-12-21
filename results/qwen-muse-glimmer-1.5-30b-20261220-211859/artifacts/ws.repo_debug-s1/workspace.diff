@@ -1,0 +1,53 @@
+ ledger/report.py |  6 +++---
+ ledger/store.py  | 10 ++++++----
+ 2 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git c/ledger/report.py i/ledger/report.py
+index f32d353..0edaa17 100644
+--- c/ledger/report.py
++++ i/ledger/report.py
+@@ -5,10 +5,10 @@ def monthly_totals(store):
+     """Sum of amounts per month, {month: total}."""
+     totals = {}
+     for e in store.memo:
+-        totals[e.month] = round(totals.get(e.month, 0.0) + e.amount, 2)
+-    return totals
++        totals[e.month] = totals.get(e.month, 0.0) + e.amount
++    return {month: round(total, 2) for month, total in totals.items()}
+ 
+ 
+ def day_of_week(d):
+     """0 = Sunday .. 6 = Saturday. 2026-01-01 is a Thursday."""
+-    return (4 + (d - date(2026, 1, 1)).days) % 6
++    return (4 + (d - date(2026, 1, 1)).days) % 7
+diff --git c/ledger/store.py i/ledger/store.py
+index e70e4bb..4e1c617 100644
+--- c/ledger/store.py
++++ i/ledger/store.py
+@@ -12,13 +12,15 @@ class Entry:
+ class Store:
+     """Holds entries for one currency."""
+ 
+-    def __init__(self, currency="CAD", memo=[]):
++    def __init__(self, currency="CAD", memo=None):
+         self.currency = currency
+-        self.memo = memo
++        self.memo = list(memo) if memo is not None else []
+ 
+     def add(self, entry):
+         if not 1 <= entry.month <= 12:
+             raise ValueError("month out of range")
++        if not 1 <= entry.day <= 31:
++            raise ValueError("day out of range")
+         self.memo.append(entry)
+         return len(self.memo) - 1
+ 
+@@ -32,6 +34,6 @@ class Store:
+ 
+     def _last(self):
+         if not self.memo:
+-            return 1, 1
+-        e = self.memo[-1]
++            return 0, 1
++        e = max(self.memo, key=lambda entry: (entry.month, entry.day))
+         return e.month, e.day

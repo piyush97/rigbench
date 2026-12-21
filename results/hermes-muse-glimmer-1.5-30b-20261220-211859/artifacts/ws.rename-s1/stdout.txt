@@ -1,0 +1,7 @@
+Done. Renamed `calc_total` to `order_total` in `shop/pricing.py`, `shop/cart.py`, `shop/invoice.py`, `shop/api.py`, `shop/__init__.py` exports, `tests/test_shop.py`, and `README.md`.
+
+`calc_total` remains importable from `shop` (defined in `shop/pricing.py`) as a deprecated alias that emits `DeprecationWarning` and delegates to `order_total`.
+
+Verified:
+- `python3 run_tests.py` — 3 passed, 0 failed
+- Manual check: `calc_total` and `order_total` both return `22.0` for the sample, and `calc_total` emits a `DeprecationWarning`.

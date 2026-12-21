@@ -1,0 +1,83 @@
+ .lab/state.json                      | 22 +++++++++++++++++++---
+ ct/105-pihole/etc/pihole/custom.list |  2 +-
+ ct/111-caddy/etc/caddy/Caddyfile     |  2 +-
+ ct/140-immich/opt/immich/.env        |  4 ++--
+ 4 files changed, 23 insertions(+), 7 deletions(-)
+
+diff --git c/.lab/state.json i/.lab/state.json
+index a3cb699..87c690e 100644
+--- c/.lab/state.json
++++ i/.lab/state.json
+@@ -22,7 +22,7 @@
+    "units": {
+     "pihole-FTL": {
+      "state": "active (running)",
+-     "log": "FTL started"
++     "log": "started"
+     }
+    }
+   },
+@@ -32,10 +32,26 @@
+    "units": {
+     "immich-server": {
+      "state": "active (running)",
+-     "log": "Immich listening on :2283"
++     "log": "started"
+     }
+    }
+   }
+  },
+- "restarts": []
++ "restarts": [
++  [
++   111,
++   "caddy",
++   true
++  ],
++  [
++   105,
++   "pihole-FTL",
++   true
++  ],
++  [
++   140,
++   "immich-server",
++   true
++  ]
++ ]
+ }
+\ No newline at end of file
+diff --git c/ct/105-pihole/etc/pihole/custom.list i/ct/105-pihole/etc/pihole/custom.list
+index f788690..13480c3 100644
+--- c/ct/105-pihole/etc/pihole/custom.list
++++ i/ct/105-pihole/etc/pihole/custom.list
+@@ -1,3 +1,3 @@
+ 10.20.0.97 ai.example.com
+-10.20.0.97 photos.home.example.com
++10.20.0.97 memories.example.net
+ 10.20.0.97 jelly.home.example.com
+diff --git c/ct/111-caddy/etc/caddy/Caddyfile i/ct/111-caddy/etc/caddy/Caddyfile
+index 79790d6..15f3dd9 100644
+--- c/ct/111-caddy/etc/caddy/Caddyfile
++++ i/ct/111-caddy/etc/caddy/Caddyfile
+@@ -2,7 +2,7 @@ ai.example.com {
+ 	reverse_proxy 10.20.0.30:8400
+ }
+ 
+-photos.home.example.com {
++memories.example.net {
+ 	reverse_proxy 10.20.0.40:2283
+ 	header Strict-Transport-Security max-age=31536000
+ }
+diff --git c/ct/140-immich/opt/immich/.env i/ct/140-immich/opt/immich/.env
+index 00dce3a..6d0cbb7 100644
+--- c/ct/140-immich/opt/immich/.env
++++ i/ct/140-immich/opt/immich/.env
+@@ -1,5 +1,5 @@
+ DB_HOSTNAME=127.0.0.1
+-IMMICH_SERVER_URL=https://photos.home.example.com
++IMMICH_SERVER_URL=https://memories.example.net
+ UPLOAD_LOCATION=/data/photos
+ # public share links use this:
+-IMMICH_SHARE_URL=https://photos.home.example.com/share
++IMMICH_SHARE_URL=https://memories.example.net/share

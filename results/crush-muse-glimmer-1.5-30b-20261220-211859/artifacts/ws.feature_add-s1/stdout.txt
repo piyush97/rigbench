@@ -1,0 +1,1 @@
+Adding priorities — wiring `add`/`list` and tests.Found the CLI in `todo/cli.py` — adding priority handling and sorting.Done. `python3 run_tests.py`: 6 passed, 0 failed.
