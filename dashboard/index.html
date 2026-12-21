@@ -11,12 +11,17 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23191919'/%3E%3Cpath d='M4 11V8M8 11V5M12 11V7' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="charts.js">
+<link rel="modulepreload" href="report.js">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand">
     <span class="wordmark">rigbench</span>
+    <nav class="views" aria-label="View">
+      <a href="#view=report" id="tab-report" data-view="report">Report</a>
+      <a href="#view=compare" id="tab-compare" data-view="compare">Compare</a>
+    </nav>
     <span class="machine" id="machine"></span>
   </div>
   <div class="top-actions">
@@ -34,7 +39,9 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
   </div>
 </header>
 
-<div class="layout">
+<main class="report" id="report" hidden></main>
+
+<div class="layout" id="compare">
   <aside class="runs" aria-labelledby="runs-title">
     <div class="runs-head">
       <h2 id="runs-title">Runs</h2>

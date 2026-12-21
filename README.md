@@ -76,8 +76,19 @@ tool trace), so any score can be audited.
 python3 -m rigbench dashboard          # builds dashboard/data and opens http://127.0.0.1:8765/dashboard/
 ```
 
-Pick up to six runs and a baseline. Each run keeps one colour in every chart, and the bar under the header shows which
-is which and jumps between sections. Hover any mark for its numbers. The page shows:
+It opens on the **Report**, a one-page write-up of every complete run:
+
+- The best overall score, and whether the runner-up's gap is real or inside the noise.
+- Every run ranked by weighted score, one hue per model.
+- A suite heatmap: darker is higher, and the best score in each suite is outlined. Click a cell to open those tasks
+  in Compare.
+- Strengths and things to watch for, per model, worked out from the data: suites where it leads or trails the field,
+  tasks only it solves or that it fails while most others pass, truncations, seed-to-seed inconsistency, speed.
+- Output tokens and total test time per run, the models and settings tested, and how it was graded.
+
+The **Compare** tab is the detailed view. Pick up to six runs and a baseline. Each run keeps one colour in every
+chart, and the bar under the header shows which is which and jumps between sections. Hover any mark for its numbers.
+It shows:
 
 - **Overall.** The runs ranked by weighted score (with the #hard score as a thin bar), and how many attempts got full
   marks, partial credit or zero.
