@@ -2,6 +2,7 @@
 // on demand, each run's results.jsonl and data/prompts.json. No dependencies.
 
 import { h, seriesColor, hbars, stacked, dotPlot, scatter, stripPlot, wireTooltips } from "./charts.js";
+import { renderReport } from "./report.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MAX_RUNS = 6;
@@ -18,7 +19,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 
 let DATA, RUNS, BY_ID;
 const VIEW_KEY = "rigbench-view";
-const state = { selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false,
+const state = { page: "report", selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false,
   view: { suites: "chart", speed: "chart" }, xMetric: "wall", distMetric: "elapsed", ctx: true };
 const sortState = new Map([["tasks", { key: "task", dir: "ascending" }]]); // table id -> { key, dir }; task ids group by suite
 const fullRows = new Map();           // run id -> Promise<rows with answers>
@@ -112,6 +113,8 @@ function runFacts(run) {
 }
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
+  // links from before the report view existed carry runs= and should land on the comparison
+  state.page = p.get("view") === "compare" || (!p.has("view") && p.has("runs")) ? "compare" : "report";
   const sel = (p.get("runs") || "").split(",").filter((id) => BY_ID.has(id));
   if (sel.length) {
     state.selected = sel.slice(0, MAX_RUNS);
@@ -121,7 +124,7 @@ function readHash() {
   return false;
 }
 function writeHash() {
-  const p = new URLSearchParams({ runs: state.selected.join(","), base: state.base || "" });
+  const p = new URLSearchParams({ view: state.page, runs: state.selected.join(","), base: state.base || "" });
   if (dlgCtx && $("#attempt").open) p.set("attempt", `${dlgCtx.runId}|${dlgCtx.task}|${dlgCtx.seed}`);
   history.replaceState(null, "", "#" + p.toString());
 }
@@ -829,11 +832,43 @@ let lastEff = null, lastSel = null;
 function renderTasksOnly() { if (lastSel?.length) renderTasks(lastSel, lastEff); }
 
 // ---------- render ----------
+function reportApi() {
+  return { DATA, runs: fullTaskRuns(), allRuns: RUNS, rowsOf, weighted, paired, mean, median,
+    applied: state.apply, openCompare };
+}
+// jump from the report into the comparison: the given runs (plus the leader, as baseline) and a task filter
+function openCompare(ids, filter = {}) {
+  const leader = fullTaskRuns().map((r) => ({ id: r.id, t: weighted(rowsOf(r)).total }))
+    .sort((a, b) => b.t - a.t)[0]?.id;
+  const pick = [...new Set([leader, ...ids].filter(Boolean))].slice(0, MAX_RUNS);
+  state.selected = pick;
+  state.base = pick[0];
+  state.suite = filter.suite ?? "";
+  state.hard = !!filter.hard;
+  state.show = "all";
+  $("#f-suite").value = state.suite;
+  $("#f-hard").checked = state.hard;
+  $('input[name="f-show"][value="all"]').checked = true;
+  state.page = "compare";
+  update();
+  requestAnimationFrame(() => $("#tasks-sec").scrollIntoView({ block: "start" }));
+}
+function applyPage() {
+  const report = state.page === "report";
+  $("#report").hidden = !report;
+  $("#compare").hidden = report;
+  for (const a of document.querySelectorAll(".views a")) {
+    if (a.dataset.view === state.page) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+}
 function render() {
+  applyPage();
+  if (state.page === "report") { renderReport($("#report"), reportApi()); return; }
   const sel = orderedSelection();
   const has = sel.length > 0;
   $("#empty").hidden = has;
-  for (const s of document.querySelectorAll("main > section, main > .keybar")) s.hidden = !has;
+  for (const s of document.querySelectorAll("#main > section, #main > .keybar")) s.hidden = !has;
   if (!has) return;
   const eff = new Map(sel.map((id) => [id, rowsOf(BY_ID.get(id))]));
   lastEff = eff; lastSel = sel;
@@ -872,6 +907,15 @@ async function main() {
       .filter(Boolean).join(" · ");
   }
 
+  for (const a of document.querySelectorAll(".views a")) {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (state.page === a.dataset.view) return;
+      state.page = a.dataset.view;
+      update();
+      scrollTo({ top: 0 });
+    });
+  }
   if (!readHash()) {
     // default: the five newest runs that ran the full task set, the newest as the baseline
     const full = fullTaskRuns();
@@ -892,7 +936,7 @@ async function main() {
   update();
   if (deep) {
     const [rid, task, seed] = deep.split("|");
-    if (BY_ID.has(rid) && task) openAttempt(rid, task, seed ? Number(seed) : undefined);
+    if (BY_ID.has(rid) && task) { state.page = "compare"; update(); openAttempt(rid, task, seed ? Number(seed) : undefined); }
   }
 }
 main();
