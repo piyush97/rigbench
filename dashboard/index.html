@@ -10,6 +10,7 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
 <title>rigbench results</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23191919'/%3E%3Cpath d='M4 11V8M8 11V5M12 11V7' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="charts.js">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -45,6 +46,36 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
   <main id="main">
     <p class="empty" id="empty" hidden>Pick at least one run on the left.</p>
 
+    <nav class="keybar" id="keybar" aria-label="Selected runs and sections">
+      <ul class="key" id="run-key" aria-label="Colour of each selected run"></ul>
+      <ul class="jump">
+        <li><a href="#overview">Overall</a></li>
+        <li><a href="#verdict">Better?</a></li>
+        <li><a href="#tradeoff">Quality vs speed</a></li>
+        <li><a href="#suites">Suites</a></li>
+        <li><a href="#speed-sec">Speed</a></li>
+        <li><a href="#time">Time</a></li>
+        <li><a href="#tasks-sec">Tasks</a></li>
+      </ul>
+    </nav>
+
+    <section id="overview" aria-labelledby="overview-title">
+      <div class="section-head">
+        <h2 id="overview-title">Overall</h2>
+        <p class="sub">Ranked by weighted score. Bars start at zero, so runs a few points apart look close because they are; the next chart says whether a gap is real.</p>
+      </div>
+      <div class="duo">
+        <figure class="panel">
+          <figcaption>Weighted score <span class="dir">thin bar: #hard tasks</span></figcaption>
+          <div id="leader"></div>
+        </figure>
+        <figure class="panel">
+          <figcaption>Attempts by outcome</figcaption>
+          <div id="outcomes"></div>
+        </figure>
+      </div>
+    </section>
+
     <section id="verdict" aria-labelledby="verdict-title">
       <div class="section-head">
         <h2 id="verdict-title">Is it better?</h2>
@@ -53,27 +84,79 @@ try { document.querySelector('meta[name="color-scheme"]').content = localStorage
       <div id="forest"></div>
     </section>
 
-    <section aria-labelledby="summary-title">
-      <div class="section-head">
-        <h2 id="summary-title">Scores by suite</h2>
-        <p class="sub">Mean score per suite. The weighted score uses the <span id="profile-name"></span> profile weights shown in brackets.</p>
+    <section id="tradeoff" aria-labelledby="tradeoff-title">
+      <div class="section-head with-tools">
+        <div>
+          <h2 id="tradeoff-title">Quality vs speed</h2>
+          <p class="sub">Weighted score against a cost measure. Your other full runs are shown in grey; click one to add it to the comparison.</p>
+        </div>
+        <div class="tools">
+          <fieldset class="seg" id="x-metric">
+            <legend>Across</legend>
+            <label><input type="radio" name="x-metric" value="wall" checked> Time per task</label>
+            <label><input type="radio" name="x-metric" value="decode"> Decode speed</label>
+            <label><input type="radio" name="x-metric" value="think"> Thinking</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="show-ctx" checked> Other runs</label>
+        </div>
       </div>
-      <div class="table-wrap" role="region" aria-labelledby="summary-title" tabindex="0">
+      <div class="panel"><div id="scatter" class="chart-box"></div></div>
+    </section>
+
+    <section id="suites" aria-labelledby="summary-title">
+      <div class="section-head with-tools">
+        <div>
+          <h2 id="summary-title">Scores by suite</h2>
+          <p class="sub">Mean score per suite. The weighted score uses the <span id="profile-name"></span> profile weights shown in brackets. Suites run from the heaviest weight down.</p>
+        </div>
+        <fieldset class="seg view" data-view="suites">
+          <legend>View</legend>
+          <label><input type="radio" name="v-suites" value="chart" checked> Chart</label>
+          <label><input type="radio" name="v-suites" value="table"> Table</label>
+        </fieldset>
+      </div>
+      <div class="panel" data-for="suites" data-show="chart"><div id="suite-dots" class="chart-box"></div></div>
+      <div class="table-wrap" data-for="suites" data-show="table" role="region" aria-labelledby="summary-title" tabindex="0">
         <table class="grid" id="summary"></table>
       </div>
     </section>
 
-    <section aria-labelledby="speed-title">
-      <div class="section-head">
-        <h2 id="speed-title">Speed</h2>
-        <p class="sub">Single-request probes from each run's start, plus medians over every attempt. Higher is faster except where noted.</p>
+    <section id="speed-sec" aria-labelledby="speed-title">
+      <div class="section-head with-tools">
+        <div>
+          <h2 id="speed-title">Speed</h2>
+          <p class="sub">Single-request probes from each run's start, plus medians over every attempt. Each chart says which way is better.</p>
+        </div>
+        <fieldset class="seg view" data-view="speed">
+          <legend>View</legend>
+          <label><input type="radio" name="v-speed" value="chart" checked> Charts</label>
+          <label><input type="radio" name="v-speed" value="table"> Table</label>
+        </fieldset>
       </div>
-      <div class="table-wrap" role="region" aria-labelledby="speed-title" tabindex="0">
+      <div class="multiples" id="speed-charts" data-for="speed" data-show="chart"></div>
+      <div class="table-wrap" data-for="speed" data-show="table" role="region" aria-labelledby="speed-title" tabindex="0">
         <table class="grid" id="speed"></table>
       </div>
     </section>
 
-    <section aria-labelledby="tasks-title">
+    <section id="time" aria-labelledby="time-title">
+      <div class="section-head with-tools">
+        <div>
+          <h2 id="time-title">Where the time goes</h2>
+          <p class="sub">Every attempt as a dot, on a log scale. Hollow dots lost points, so you can see whether the slow attempts are also the failures. Click a dot to open that attempt.</p>
+        </div>
+        <fieldset class="seg" id="dist-metric">
+          <legend>Measure</legend>
+          <label><input type="radio" name="dist-metric" value="elapsed" checked> Wall time</label>
+          <label><input type="radio" name="dist-metric" value="reasoning_tokens"> Thinking</label>
+          <label><input type="radio" name="dist-metric" value="completion_tokens"> Output</label>
+          <label><input type="radio" name="dist-metric" value="decode_tps"> Decode</label>
+        </fieldset>
+      </div>
+      <div class="panel"><div id="strip" class="chart-box"></div></div>
+    </section>
+
+    <section id="tasks-sec" aria-labelledby="tasks-title">
       <div class="section-head">
         <h2 id="tasks-title">Tasks</h2>
         <p class="sub">Mean over seeds. Open a cell to read the prompt, the answer and the grader's reason, and to record your own verdict.</p>

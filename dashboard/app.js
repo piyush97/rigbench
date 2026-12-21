@@ -1,6 +1,8 @@
 // rigbench dashboard. Reads data/runs.json (built by `python3 -m rigbench dashboard`) and,
 // on demand, each run's results.jsonl and data/prompts.json. No dependencies.
 
+import { h, seriesColor, hbars, stacked, dotPlot, scatter, stripPlot, wireTooltips } from "./charts.js";
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const MAX_RUNS = 6;
 const BOOT_N = 2000;
@@ -8,30 +10,22 @@ const VERDICT_KEY = "rigbench-verdicts";
 const APPLY_KEY = "rigbench-apply-verdicts";
 const pct = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const pct0 = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
+const pctAxis = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const num0 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const num1 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const num2 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 let DATA, RUNS, BY_ID;
-const state = { selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false };
+const VIEW_KEY = "rigbench-view";
+const state = { selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false,
+  view: { suites: "chart", speed: "chart" }, xMetric: "wall", distMetric: "elapsed", ctx: true };
 const sortState = new Map([["tasks", { key: "task", dir: "ascending" }]]); // table id -> { key, dir }; task ids group by suite
 const fullRows = new Map();           // run id -> Promise<rows with answers>
 let promptsP = null;
 
-// ---------- tiny DOM helper: text is always set as text, never parsed as HTML ----------
-function h(tag, attrs = {}, ...kids) {
-  const el = document.createElementNS(tag.startsWith("svg:") ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml",
-                                      tag.replace(/^svg:/, ""));
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === "style" && typeof v === "object") for (const [p, val] of Object.entries(v)) el.style.setProperty(p, val);
-    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
-  return el;
-}
+// a run keeps its colour for as long as it stays ticked, whichever run is the baseline
+const colorOf = (id) => seriesColor(state.selected.indexOf(id));
 const announce = (msg) => { $("#status").textContent = msg; };
 
 // ---------- verdicts ----------
@@ -153,7 +147,7 @@ function renderRunList() {
       const cbId = `sel-${run.id}`;
       const checked = state.selected.includes(run.id);
       const full = !checked && state.selected.length >= MAX_RUNS;
-      g.append(h("div", { class: "run" },
+      g.append(h("div", { class: "run", style: checked ? { "--c": colorOf(run.id) } : null },
         h("input", { type: "checkbox", id: cbId, checked, disabled: full, "data-run": run.id,
                      title: full ? `You can compare up to ${MAX_RUNS} runs` : null,
                      onchange: (e) => toggleRun(run.id, e.target.checked) }),
@@ -162,7 +156,8 @@ function renderRunList() {
           h("input", { type: "radio", name: "baseline", checked: state.base === run.id, disabled: !checked,
                        onchange: () => { state.base = run.id; update(); } }),
           "baseline"),
-        h("div", { class: "facts" }, runFacts(run).map((f) => h("span", {}, f)))));
+        h("div", { class: "facts" }, h("span", { class: "run-score", title: "Weighted score" }, pct.format(weighted(run.rows).total ?? 0)),
+          runFacts(run).map((f) => h("span", {}, f)))));
     }
     list.append(g);
   }
@@ -193,10 +188,10 @@ function renderForest(sel, eff) {
   const step = [1, 2, 5, 10, 20, 25, 50].find((s) => ext / s <= 4) ?? 50;
   const lim = Math.ceil(ext / step) * step;
 
-  const W = 900, L = 230, R = 210, rowH = 44, top = 8, axisH = 26;
+  const W = Math.max(640, (box.clientWidth || 900) - 34), L = Math.min(230, W * 0.28), R = 210, rowH = 44, top = 8, axisH = 26;
   const H = top + stats.length * rowH + axisH;
   const x = (v) => L + ((v + lim) / (2 * lim)) * (W - L - R);
-  const svg = h("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+  const svg = h("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
     "aria-label": "Difference in weighted score against the baseline, with 95% intervals" });
   for (let t = -lim; t <= lim + 1e-9; t += step) {
     svg.append(h("svg:line", { class: t === 0 ? "zero" : "grid-line", x1: x(t), x2: x(t), y1: top - 4, y2: H - axisH + 4 }));
@@ -206,16 +201,18 @@ function renderForest(sel, eff) {
   stats.forEach(({ id, p }, i) => {
     const cy = top + i * rowH + rowH / 2;
     const run = BY_ID.get(id);
-    svg.append(h("svg:text", { class: "row-label", x: 0, y: cy - 3 }, trunc(label(run), 30)));
+    svg.append(h("svg:circle", { cx: 5, cy: cy - 7, r: 5, style: { fill: colorOf(id) } }));
+    svg.append(h("svg:text", { class: "row-label", x: 16, y: cy - 3 }, trunc(label(run), Math.floor((L - 24) / 7))));
     if (!p) {
       svg.append(h("svg:text", { class: "row-meta", x: 0, y: cy + 14 }, "no shared tasks with the baseline"));
       return;
     }
-    svg.append(h("svg:text", { class: "row-meta", x: 0, y: cy + 14 }, `${p.n} paired attempts`));
-    const g = h("svg:g", {},
-      h("svg:title", {}, `${label(run)}: ${fmtPts(p.point)} (95% CI ${fmtPts(p.lo)} to ${fmtPts(p.hi)})`),
+    svg.append(h("svg:text", { class: "row-meta", x: 16, y: cy + 14 }, `${p.n} paired attempts`));
+    const g = h("svg:g", { "data-tip": `${label(run)}\n${fmtPts(p.point)} pts against ${label(base)}\n95% interval ${fmtPts(p.lo)} to ${fmtPts(p.hi)} pts`,
+                           tabindex: "0", style: { "--c": colorOf(id) } },
+      h("svg:rect", { x: x(p.lo * 100) - 6, y: cy - 12, width: x(p.hi * 100) - x(p.lo * 100) + 12, height: 24, fill: "transparent" }),
       h("svg:line", { class: "ci", x1: x(p.lo * 100), x2: x(p.hi * 100), y1: cy, y2: cy }),
-      h("svg:circle", { class: "pt", cx: x(p.point * 100), cy, r: 6 }));
+      h("svg:circle", { class: "pt", cx: x(p.point * 100), cy, r: 6.5 }));
     svg.append(g);
     const kind = p.lo > 0 ? "better" : p.hi < 0 ? "worse" : "same";
     const words = { better: "▲ Better", worse: "▼ Worse", same: "No clear difference" }[kind];
@@ -233,8 +230,8 @@ const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 // ---------- summary table ----------
 function colHead(id) {
   const run = BY_ID.get(id);
-  return h("div", { class: "col-run" }, id === state.base ? h("span", { class: "is-base" }, "baseline") : null,
-    h("span", {}, label(run)));
+  return h("div", { class: "col-run", style: { "--c": colorOf(id) } }, id === state.base ? h("span", { class: "is-base" }, "baseline") : null,
+    h("span", { class: "col-name" }, h("i", { class: "sw", "aria-hidden": "true" }), label(run)));
 }
 function deltaEl(d, unit = "pts", lowerIsBetter = false) {
   if (d == null || !Number.isFinite(d)) return null;
@@ -273,10 +270,8 @@ function renderSummary(sel, eff) {
 
 // ---------- speed table ----------
 function probe(run, name) { return (run.meta.speed || []).find((p) => p.probe === name) || {}; }
-function renderSpeed(sel, eff) {
-  const t = $("#speed");
-  t.replaceChildren();
-  const metrics = [
+function speedMetrics(eff) {
+  return [
     ["Short answer decode", "tok/s", (id) => probe(BY_ID.get(id), "short_answer").decode_tps, num0, false],
     ["Long code decode", "tok/s", (id) => probe(BY_ID.get(id), "long_code").decode_tps, num0, false],
     ["Prompt read, 16K tokens", "tok/s", (id) => probe(BY_ID.get(id), "prefill_16k").prefill_tps, num0, false],
@@ -286,6 +281,11 @@ function renderSpeed(sel, eff) {
     ["Wall time per task (median)", "s, lower is better", (id) => median(eff.get(id).map((r) => r.elapsed)), num1, true],
     ["Thinking per task (median)", "tokens", (id) => median(eff.get(id).map((r) => r.reasoning_tokens)), num0, true],
   ];
+}
+function renderSpeed(sel, eff) {
+  const t = $("#speed");
+  t.replaceChildren();
+  const metrics = speedMetrics(eff);
   t.append(h("caption", { class: "sr-only" }, "Speed probes and medians for the selected runs"));
   t.append(h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Measure"),
     sel.map((id) => h("th", { scope: "col", class: "run-col num" }, colHead(id))))));
@@ -304,6 +304,185 @@ function renderSpeed(sel, eff) {
       })));
   }
   t.append(tb);
+}
+
+// ---------- charts ----------
+const HARD = () => (HARD.set ??= new Set(Object.entries(DATA.tasks).filter(([, x]) => x.tags.includes("hard")).map(([k]) => k)));
+const fullTaskRuns = () => {
+  const n = (run) => new Set(run.rows.map((r) => r.task)).size;
+  const most = Math.max(...RUNS.map(n));
+  return RUNS.filter((r) => n(r) >= most * 0.9);
+};
+
+function renderKey(sel) {
+  $("#run-key").replaceChildren(...state.selected.filter((id) => sel.includes(id)).map((id) =>
+    h("li", { style: { "--c": colorOf(id) } }, h("i", { class: "sw", "aria-hidden": "true" }), label(BY_ID.get(id)),
+      id === state.base ? h("span", { class: "is-base" }, "baseline") : null)));
+}
+
+function renderOverview(sel, eff) {
+  const hard = HARD();
+  const ranked = sel.map((id) => {
+    const rows = eff.get(id);
+    return { id, total: weighted(rows).total, hard: mean(rows.filter((r) => hard.has(r.task)).map((r) => r.score)), rows };
+  }).sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  const baseTotal = state.base ? ranked.find((r) => r.id === state.base)?.total : null;
+  $("#leader").replaceChildren(hbars(ranked.map((r, i) => ({
+    label: `${i + 1}. ${label(BY_ID.get(r.id))}`, color: colorOf(r.id), value: r.total, second: r.hard,
+    tip: `${label(BY_ID.get(r.id))}\nWeighted score ${pct.format(r.total)}\n#hard tasks ${r.hard == null ? "–" : pct.format(r.hard)}` +
+      (r.id !== state.base && baseTotal != null ? `\n${fmtPts(r.total - baseTotal)} pts against the baseline` : ""),
+    extra: r.id === state.base || baseTotal == null ? null : deltaEl(r.total - baseTotal),
+  })), { max: 1, fmt: (v) => pct.format(v) }));
+
+  const kinds = [{ key: "pass", name: "Full marks", color: "var(--good-fill)" },
+                 { key: "part", name: "Partial", color: "var(--part-fill)" },
+                 { key: "fail", name: "Zero", color: "var(--bad-fill)" }];
+  $("#outcomes").replaceChildren(stacked(ranked.map((r) => {
+    const pass = r.rows.filter((x) => x.score >= 1).length, fail = r.rows.filter((x) => x.score <= 0).length;
+    const part = r.rows.length - pass - fail;
+    return { label: label(BY_ID.get(r.id)), color: colorOf(r.id),
+      parts: [{ key: "pass", n: pass }, { key: "part", n: part }, { key: "fail", n: fail }],
+      tip: `${label(BY_ID.get(r.id))}\n${pass} full marks, ${part} partial, ${fail} zero\nof ${r.rows.length} attempts` };
+  }), kinds));
+}
+
+const X_METRICS = {
+  wall: { title: "Median wall time per task (s, log scale)", log: true, fmt: (v) => `${num0.format(v)} s`,
+          get: (rows) => median(rows.map((r) => r.elapsed)), hint: "Better: up and to the left" },
+  decode: { title: "Median decode speed in tasks (tok/s)", log: false, fmt: (v) => num0.format(v),
+            get: (rows) => median(rows.map((r) => r.decode_tps)), hint: "Better: up and to the right" },
+  think: { title: "Median thinking tokens per task (log scale)", log: true, fmt: (v) => (v >= 1000 ? `${num0.format(v / 1000)}K` : num0.format(v)),
+           get: (rows) => median(rows.map((r) => r.reasoning_tokens)), hint: "Cheaper to the left" },
+};
+function renderScatter(sel, eff) {
+  const box = $("#scatter");
+  const m = X_METRICS[state.xMetric];
+  const pool = state.ctx ? [...new Set([...fullTaskRuns().map((r) => r.id), ...sel])] : sel;
+  const points = pool.map((id) => {
+    const rows = eff.get(id) ?? rowsOf(BY_ID.get(id));
+    const selected = sel.includes(id), run = BY_ID.get(id);
+    const xv = m.get(rows), yv = weighted(rows).total;
+    return { x: xv, y: yv, color: colorOf(id), label: label(run), selected,
+      tip: `${label(run)}\nWeighted score ${pct.format(yv)}\n${m.title.replace(/ \(.*$/, "")}: ${xv == null ? "–" : m.fmt(xv)}` +
+        (selected ? "" : state.selected.length < MAX_RUNS ? "\nClick to add to the comparison" : ""),
+      onclick: selected || state.selected.length >= MAX_RUNS ? null : () => toggleRun(id, true) };
+  });
+  box.replaceChildren(scatter({ width: box.clientWidth, height: box.clientWidth < 560 ? 300 : 360, points, xLog: m.log,
+    xFmt: m.fmt, yFmt: (v) => pctAxis.format(v), xTitle: m.title, yTitle: "Weighted score", hint: m.hint,
+    label: `Weighted score against ${m.title}` }));
+}
+
+function renderSuiteDots(sel, eff) {
+  const box = $("#suite-dots");
+  if (!box.offsetParent) return;
+  const w = new Map(sel.map((id) => [id, weighted(eff.get(id))]));
+  const suites = [...new Set(sel.flatMap((id) => Object.keys(w.get(id).suite)))]
+    .sort((a, b) => (DATA.weights[b] ?? 1) - (DATA.weights[a] ?? 1) || a.localeCompare(b));
+  const order = state.selected.filter((id) => sel.includes(id));
+  const mk = (name, sub, f) => ({ label: name, sub, values: order.map((id) => {
+    const v = f(id);
+    return { v, color: colorOf(id), tip: `${label(BY_ID.get(id))}\n${name}: ${v == null ? "–" : pct.format(v)}` };
+  }) });
+  const hard = HARD();
+  const rows = [
+    mk("Weighted score", "all suites", (id) => w.get(id).total),
+    mk("#hard tasks", "tagged hard", (id) => mean(eff.get(id).filter((r) => hard.has(r.task)).map((r) => r.score))),
+    ...suites.map((s) => mk(s, `weight ×${DATA.weights[s] ?? 1}`, (id) => w.get(id).suite[s] ?? null)),
+  ];
+  const lo = Math.min(...rows.flatMap((r) => r.values.map((v) => v.v)).filter((v) => v != null));
+  const domain = [Math.max(0, Math.floor((lo - 0.02) * 10) / 10), 1];
+  box.replaceChildren(dotPlot({ width: box.clientWidth, rows, domain, fmt: (v) => pct0.format(v),
+    label: "Score per suite for each selected run" }));
+}
+
+function renderSpeedCharts(sel, eff) {
+  const wrap = $("#speed-charts");
+  if (wrap.hidden) return;
+  const order = state.selected.filter((id) => sel.includes(id));
+  wrap.replaceChildren(...speedMetrics(eff).map(([name, unit, f, fmt, lower]) => {
+    const vals = order.map((id) => [id, f(id)]);
+    const max = Math.max(0, ...vals.map(([, v]) => v ?? 0));
+    const baseV = state.base ? f(state.base) : null;
+    const best = lower ? Math.min(...vals.map(([, v]) => v ?? Infinity)) : max;
+    return h("figure", { class: "panel small" },
+      h("figcaption", {}, name, h("span", { class: "dir" }, lower ? "lower is better" : "higher is better")),
+      hbars(vals.map(([id, v]) => ({
+        label: label(BY_ID.get(id)), color: colorOf(id), value: v,
+        tip: `${label(BY_ID.get(id))}\n${name}: ${v == null ? "–" : fmt.format(v)} ${unit.replace(/, lower is better/, "")}` + (v === best && v != null ? "\nBest of the selected runs" : ""),
+        extra: id !== state.base && baseV && v != null ? deltaEl(v / baseV - 1, "%", lower) : null,
+      })), { max, fmt: (v) => fmt.format(v), compact: true }));
+  }));
+}
+
+const DIST = {
+  elapsed: { name: "Wall time", fmt: (v) => (v >= 10 ? `${num0.format(v)} s` : `${new Intl.NumberFormat(undefined, { maximumSignificantDigits: 2 }).format(v)} s`) },
+  reasoning_tokens: { name: "Thinking tokens", fmt: (v) => (v >= 1000 ? `${num1.format(v / 1000)}K` : num0.format(v)) },
+  completion_tokens: { name: "Output tokens", fmt: (v) => (v >= 1000 ? `${num1.format(v / 1000)}K` : num0.format(v)) },
+  decode_tps: { name: "Decode", fmt: (v) => `${num0.format(v)} tok/s` },
+};
+function renderStrip(sel, eff) {
+  const box = $("#strip");
+  const key = state.distMetric, m = DIST[key];
+  const order = state.selected.filter((id) => sel.includes(id));
+  const rows = order.map((id) => ({
+    label: label(BY_ID.get(id)), color: colorOf(id),
+    values: eff.get(id).map((r) => ({
+      v: r[key], full: r.score >= 1,
+      tip: `${DATA.tasks[r.task]?.title ?? r.task}\n${r.task} · seed ${r.seed}\n${m.name}: ${r[key] == null ? "–" : m.fmt(r[key])}\nScore ${pct0.format(r.score)}${r.detail ? ` · ${trunc(String(r.detail), 70)}` : ""}`,
+      pick: () => openAttempt(id, r.task, r.seed),
+    })),
+  }));
+  box.replaceChildren(...stripPlot({ width: box.clientWidth, rows, fmt: m.fmt, label: `${m.name} of every attempt, per run`,
+    keyFull: "full marks", keyLost: "lost points" }));
+}
+
+function renderCharts(sel, eff) {
+  renderForest(sel, eff);
+  renderScatter(sel, eff);
+  renderSuiteDots(sel, eff);
+  renderStrip(sel, eff);
+}
+
+function applyViews() {
+  for (const el of document.querySelectorAll("[data-for]")) el.hidden = state.view[el.dataset.for] !== el.dataset.show;
+  for (const fs of document.querySelectorAll("fieldset.view")) {
+    const inp = fs.querySelector(`input[value="${state.view[fs.dataset.view]}"]`);
+    if (inp) inp.checked = true;
+  }
+}
+function saveViews() {
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, xMetric: state.xMetric, distMetric: state.distMetric, ctx: state.ctx })); } catch {}
+}
+function wireCharts() {
+  try { Object.assign(state, JSON.parse(localStorage.getItem(VIEW_KEY) || "{}")); } catch {}
+  state.view = { suites: "chart", speed: "chart", ...state.view };
+  if (!X_METRICS[state.xMetric]) state.xMetric = "wall";
+  if (!DIST[state.distMetric]) state.distMetric = "elapsed";
+  $(`input[name="x-metric"][value="${state.xMetric}"]`).checked = true;
+  $(`input[name="dist-metric"][value="${state.distMetric}"]`).checked = true;
+  $("#show-ctx").checked = state.ctx;
+  applyViews();
+  const redraw = (f) => () => { saveViews(); if (lastSel?.length) f(lastSel, lastEff); };
+  $("#x-metric").addEventListener("change", (e) => { state.xMetric = e.target.value; redraw(renderScatter)(); });
+  $("#show-ctx").addEventListener("change", (e) => { state.ctx = e.target.checked; redraw(renderScatter)(); });
+  $("#dist-metric").addEventListener("change", (e) => { state.distMetric = e.target.value; redraw(renderStrip)(); });
+  for (const fs of document.querySelectorAll("fieldset.view")) {
+    fs.addEventListener("change", (e) => {
+      state.view[fs.dataset.view] = e.target.value;
+      applyViews();
+      saveViews();
+      if (lastSel?.length) render();
+    });
+  }
+  // charts are drawn at the real pixel width, so redraw them when the column changes size
+  let lastW = 0, raf = 0;
+  new ResizeObserver(() => {
+    const w = $("#main").clientWidth;
+    if (Math.abs(w - lastW) < 4) return;
+    lastW = w;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => { if (lastSel?.length) renderCharts(lastSel, lastEff); });
+  }).observe($("#main"));
 }
 
 // ---------- task heatmap ----------
@@ -654,13 +833,16 @@ function render() {
   const sel = orderedSelection();
   const has = sel.length > 0;
   $("#empty").hidden = has;
-  for (const s of document.querySelectorAll("main > section")) s.hidden = !has;
+  for (const s of document.querySelectorAll("main > section, main > .keybar")) s.hidden = !has;
   if (!has) return;
   const eff = new Map(sel.map((id) => [id, rowsOf(BY_ID.get(id))]));
   lastEff = eff; lastSel = sel;
-  renderForest(sel, eff);
+  renderKey(sel);
+  renderOverview(sel, eff);
+  renderCharts(sel, eff);
   renderSummary(sel, eff);
   renderSpeed(sel, eff);
+  renderSpeedCharts(sel, eff);
   renderTasks(sel, eff);
 }
 function update() {
@@ -691,12 +873,14 @@ async function main() {
   }
 
   if (!readHash()) {
-    // default: the two newest runs that ran the full task set, older one as baseline
-    const full = RUNS.filter((r) => new Set(r.rows.map((x) => x.task)).size >= 40);
-    const pick = (full.length >= 2 ? full : RUNS).slice(0, 2);
+    // default: the five newest runs that ran the full task set, the newest as the baseline
+    const full = fullTaskRuns();
+    const pick = (full.length >= 2 ? full : RUNS).slice(0, 5);
     state.selected = pick.map((r) => r.id);
-    state.base = pick[pick.length - 1]?.id ?? null;
+    state.base = pick[0]?.id ?? null;
   }
+  wireTooltips();
+  wireCharts();
   wireTheme();
   wireVerdictIO();
   wireFilters();

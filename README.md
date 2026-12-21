@@ -76,11 +76,19 @@ tool trace), so any score can be audited.
 python3 -m rigbench dashboard          # builds dashboard/data and opens http://127.0.0.1:8765/dashboard/
 ```
 
-Pick up to six runs and a baseline. The page shows:
+Pick up to six runs and a baseline. Each run keeps one colour in every chart, and the bar under the header shows which
+is which and jumps between sections. Hover any mark for its numbers. The page shows:
 
+- **Overall.** The runs ranked by weighted score (with the #hard score as a thin bar), and how many attempts got full
+  marks, partial credit or zero.
 - **Is it better?** The weighted-score difference against the baseline with the same paired bootstrap interval as
   `report`, and a plain verdict: better, worse, or no clear difference.
-- **Scores by suite and speed**, side by side with the change against the baseline.
+- **Quality vs speed.** Weighted score against median time per task, decode speed or thinking tokens. Your other full
+  runs show in grey; click one to add it.
+- **Scores by suite** as a dot plot (or the table), heaviest-weighted suites first.
+- **Speed** as one small bar chart per measure (or the table), each with the change against the baseline.
+- **Where the time goes.** Every attempt as a dot on a log scale, per run, with a box plot. Hollow dots lost points.
+  Switch between wall time, thinking, output and decode speed; click a dot to open that attempt.
 - **Every task as a heatmap.** The colour deepens with how far a task fell short, so failures stand out and a perfect
   score stays quiet. Filter to disagreements or imperfect tasks, search the grader's reasons, or switch the cells to the
   change against the baseline.
