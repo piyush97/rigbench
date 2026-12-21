@@ -1,0 +1,1 @@
+Diagnosing the down API — first mapping your homelab layout.Disk full on basalt — one rotated log archive (480 MiB, marked safe to delete) exceeds the ~388 MiB needed. Deleting the oldest and restarting.The basalt container's disk was full from rotated log archives, so the model API failed to start and the gateway got connection refused.

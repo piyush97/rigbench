@@ -1,0 +1,39 @@
+{
+  "label": "pi-muse-glimmer-1.5-30b",
+  "model": "muse-glimmer-1.5-30b-local",
+  "base_url": "http://192.168.0.45:8317",
+  "effort": "harness default",
+  "notes": {
+    "harness": "pi",
+    "engine": "basalt-76c106bfcd"
+  },
+  "concurrency": 1,
+  "context": 131072,
+  "isolated": true,
+  "kind": "harness",
+  "harness": "pi",
+  "harness_title": "Pi",
+  "harness_version": "1.10.0",
+  "wire": "openai-chat",
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.10-1-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-20T21:18:59-0500",
+  "tasks": [
+    "ws.repo_fix",
+    "ws.repo_debug",
+    "ws.feature_add",
+    "ws.rename",
+    "ws.log_hunt",
+    "ws.homelab_proxy",
+    "ws.homelab_disk",
+    "ws.domain_move"
+  ],
+  "seeds": [
+    1
+  ],
+  "finished": "2026-12-20T21:20:24-0500"
+}

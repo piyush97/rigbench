@@ -1,0 +1,7 @@
+Wrote ANSWER.md (3 lines, verified):
+
+request=req-e7abb7ad
+user=u8751
+crash=08:30:52
+
+Chain: worker panic in job-5466 at 08:30:52 → api.log enqueued job-5466 for req-e7abb7ad → POST /api/export by user u8751.

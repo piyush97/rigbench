@@ -1,0 +1,7 @@
+Done — all three services restarted and running:
+
+- Caddy (111): `Caddyfile` site renamed to `memories.example.net`, still proxying to 10.20.0.40:2283 with HSTS; restarted `caddy`.
+- Pi-hole (105): `custom.list` now maps `memories.example.net` → 10.20.0.97; restarted `pihole-FTL`.
+- Immich (140): `.env` `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL` updated to `https://memories.example.net`; restarted `immich-server`.
+
+Other sites (ai, jelly) untouched, and no references to `photos.home.example.com` remain.

@@ -70,6 +70,39 @@ Runs resume if interrupted. Each run writes `results/<label>-<time>/meta.json` (
 `results.jsonl` (one line per attempt with the score, the grader's reason, token counts, timings, the final answer and the
 tool trace), so any score can be audited.
 
+## Harness benchmarks
+
+The suites above drive the model through rigbench's own tool loop. `rigbench harness` instead keeps the model fixed and
+swaps the agent around it: Pi, Claude Code, OpenCode, Freehand, Muse Code, Codex CLI, Crush, Qwen Code and Hermes Agent,
+each run headless on the same tasks.
+
+```
+export RIGBENCH_GATEWAY=http://127.0.0.1:8317      # an OpenAI + Anthropic compatible gateway (CLIProxyAPI, LiteLLM ...)
+python3 -m rigbench harness --list                  # harnesses found on this machine, and the tasks
+python3 -m rigbench harness --harness all --model my-model-local --key-file ~/gateway.key --seeds 1,2,3
+python3 -m rigbench harness --harness pi,claude --model my-model-local --only ws.repo_debug,ws.domain_move
+```
+
+- **Real workspaces.** Each attempt gets a fresh git repo with the task's files, and the harness works in it with its own
+  tools. The `ws` tasks cover a test-failing repo, three planted bugs, a feature with backwards-compatible data, a
+  package-wide rename, a crash traced across three logs, and three homelab incidents driven through a `labctl` script
+  (a broken Caddyfile, a full disk where only some files are safe to delete, a domain move across proxy, DNS and app).
+- **Graded on what's left behind.** Hidden tests run against a clean copy of the workspace with the original tests put
+  back; homelab tasks read the files and `labctl`'s own log of restarts. Nothing the harness says is trusted except the
+  final answer where a task asks for one.
+- **Same measurements for every harness.** Each attempt talks to the gateway through its own metering proxy, which
+  counts model requests, prompt / output / thinking / cached tokens and requested tool calls from the wire (OpenAI chat,
+  OpenAI responses and Anthropic messages). The first request's prompt size is the harness's fixed overhead: its system
+  prompt and tool definitions. Claude Code speaks Anthropic messages, which don't report thinking tokens separately.
+- **Isolated.** Every harness runs with a throwaway HOME, so your own settings, skills, AGENTS.md, MCP servers and memory
+  don't leak in, and it only ever sees a dummy key; the proxy adds the real one and pins the model so side calls
+  (titles, summaries) use the model under test too. `--effort` asks every harness for the same reasoning effort; by
+  default each uses its own.
+
+Each harness gets its own run, `results/<harness>-<model>-<time>/`, with stdout, stderr, the workspace diff and every
+model request under `artifacts/`. `report` and the dashboard compare them like any other runs; `--stamp` adds seeds to
+an earlier set.
+
 ## Dashboard
 
 ```

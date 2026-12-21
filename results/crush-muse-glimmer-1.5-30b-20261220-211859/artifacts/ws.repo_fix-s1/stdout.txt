@@ -1,0 +1,1 @@
+Fixing failing suite — diagnosing first.Trailing hyphens and mid-word truncation — fixing slugify.5 passed, 0 failed

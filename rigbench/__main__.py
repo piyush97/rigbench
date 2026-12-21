@@ -1,4 +1,4 @@
-"""rigbench command line: `python -m rigbench run ...`, `python -m rigbench report RUN [RUN ...]`, `python -m rigbench gallery RUN ...`, `python -m rigbench list`, `python -m rigbench dashboard`."""
+"""rigbench command line: `python -m rigbench run ...`, `python -m rigbench harness ...`, `python -m rigbench report RUN [RUN ...]`, `python -m rigbench gallery RUN ...`, `python -m rigbench list`, `python -m rigbench dashboard`."""
 from __future__ import annotations
 
 import argparse
@@ -137,6 +137,27 @@ def main(argv=None):
     ga = sub.add_parser("gallery", help="write one HTML page comparing runs, with the creative screenshots")
     ga.add_argument("runs", nargs="+")
     ga.add_argument("--write", default=os.path.join(HERE, "results", "gallery.html"))
+    hb = sub.add_parser("harness", help="run workspace tasks through agent harnesses (Pi, Claude Code, OpenCode, ...) on one model")
+    hb.add_argument("--harness", default="all", help="comma-separated harness names, or all (see --list)")
+    hb.add_argument("--model", help="model id at the gateway, the same for every harness")
+    hb.add_argument("--base-url", default=os.environ.get("RIGBENCH_GATEWAY"),
+                    help="gateway root without /v1 (or set RIGBENCH_GATEWAY); it must speak each harness's API: OpenAI "
+                         "chat for most, Anthropic messages for Claude Code, OpenAI responses for Codex")
+    hb.add_argument("--key-file", help="file holding the gateway key (or set RIGBENCH_API_KEY); harnesses never see it")
+    hb.add_argument("--seeds", default="1")
+    hb.add_argument("--only", default="", help="comma-separated task ids")
+    hb.add_argument("--exclude-tags", default="")
+    hb.add_argument("--concurrency", type=int, default=1, help="attempts at once per harness")
+    hb.add_argument("--effort", help="reasoning effort to ask every harness for (default: each harness's own default)")
+    hb.add_argument("--context", type=int, default=131072, help="context window to tell harnesses about")
+    hb.add_argument("--max-output", type=int, default=32000, help="max output tokens to tell harnesses about")
+    hb.add_argument("--timeout", type=float, help="seconds per attempt (default: the task's, 15 min)")
+    hb.add_argument("--keep", action="store_true", help="keep each attempt's workspace and private HOME in /tmp")
+    hb.add_argument("--note", action="append", default=[], help="key=value facts to keep with the runs")
+    hb.add_argument("--stamp", help="reuse results/<harness>-<model>-STAMP to add seeds or resume (default: now)")
+    hb.add_argument("--list", action="store_true", help="list the harnesses (installed or not) and the tasks, then exit")
+    hb.add_argument("--regrade", nargs="+", metavar="RUN",
+                    help="re-grade saved harness runs with the current graders (rebuilds each workspace from its diff)")
     sub.add_parser("list", help="list the tasks")
     db = sub.add_parser("dashboard", help="build the dashboard data and serve it on localhost")
     db.add_argument("--port", type=int, default=8765)
@@ -146,6 +167,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     tasks = load_suites()
+    if a.cmd == "harness":
+        return harness_cmd(a)
     if a.cmd == "list":
         for t in sorted(tasks.values(), key=lambda t: t.id):
             print(f"{t.id:28s} {t.title}  {' '.join('#' + x for x in t.tags)}")
@@ -217,6 +240,54 @@ def main(argv=None):
         except Exception as e:
             print(f"note: could not load profile {a.profile!r}: {e}", file=sys.stderr)
     print(report([out], weights))
+
+
+def harness_cmd(a):
+    from .harness.adapters import HARNESSES
+    from .harness.runner import run_harness
+    from .harness.tasks import WS_TASKS
+
+    if a.regrade:
+        from .harness.runner import regrade
+        for d in a.regrade:
+            print(f"{d}: {regrade(d)} scores changed")
+        return
+    if a.list:
+        for h in HARNESSES.values():
+            print(f"{h.name:9s} {h.title:13s} {h.wire:17s} {h.path() or 'not installed'}")
+        print()
+        for t in WS_TASKS.values():
+            print(f"{t.id:20s} {t.title}  {' '.join('#' + x for x in t.tags)}")
+        return
+    if not a.model or not a.base_url:
+        sys.exit("rigbench harness: --model and --base-url (or RIGBENCH_GATEWAY) are required")
+    names = list(HARNESSES) if a.harness == "all" else [x.strip() for x in a.harness.split(",") if x.strip()]
+    unknown = [n for n in names if n not in HARNESSES]
+    if unknown:
+        sys.exit(f"unknown harness: {', '.join(unknown)} (have {', '.join(HARNESSES)})")
+    missing = [n for n in names if not HARNESSES[n].path()]
+    if missing:
+        print(f"skipping, not installed: {', '.join(missing)}", file=sys.stderr)
+        names = [n for n in names if n not in missing]
+    key = os.environ.get("RIGBENCH_API_KEY") or (open(a.key_file).read().strip() if a.key_file else "")
+    only = [s for s in a.only.split(",") if s]
+    excl = set(s for s in a.exclude_tags.split(",") if s)
+    chosen = [t for t in WS_TASKS.values() if (not only or t.id in only) and not set(t.tags) & excl]
+    seeds = [int(s) for s in a.seeds.split(",")]
+    stamp = a.stamp or time.strftime("%Y%m%d-%H%M%S")
+    short = a.model.removesuffix("-local")
+    opts = {"context": a.context, "max_output": a.max_output, "effort": a.effort, "timeout": a.timeout, "keep": a.keep,
+            "cache_root": os.path.join(os.path.expanduser("~"), ".cache", "rigbench", "harness")}
+    outs = []
+    print(f"{len(names)} harnesses x {len(chosen)} tasks x {len(seeds)} seeds on {a.model}")
+    for n in names:
+        label = f"{n}-{short}"
+        meta = {"label": label, "model": a.model, "base_url": a.base_url, "effort": a.effort or "harness default",
+                "notes": {"harness": n, **dict(x.split("=", 1) for x in a.note if "=" in x)},
+                "concurrency": a.concurrency, "context": a.context, "isolated": True}
+        outs.append(run_harness(HARNESSES[n], chosen, seeds, os.path.join(HERE, "results", f"{label}-{stamp}"),
+                                a.base_url, key, a.model, opts, meta, a.concurrency))
+    print(report(outs, {}))
 
 
 if __name__ == "__main__":

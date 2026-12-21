@@ -107,8 +107,12 @@ def report(run_dirs: list[str], weights: dict) -> str:
     def row(name, vals):
         out.append(f"| {name} | " + " | ".join(vals) + " |")
 
+    from .harness.tasks import WS_TASKS
     from .registry import load_suites
-    hard_ids = {tid for tid, t in load_suites().items() if "hard" in t.tags}
+    hard_ids = {tid for tid, t in {**load_suites(), **WS_TASKS}.items() if "hard" in t.tags}
+    harness = any(m.get("kind") == "harness" for _, m, _ in runs)
+    if harness:
+        row("harness", [f"{m.get('harness_title', '–')} {m.get('harness_version', '')}".strip() for _, m, _ in runs])
     row("**Score (weighted)**", [f"**{fmt(weighted(rows, weights)[0], pct=True)}**" for _, _, rows in runs])
     row("**#hard**", [fmt(stx.mean([r["score"] for r in rows if r["task"] in hard_ids]), pct=True)
                       if any(r["task"] in hard_ids for r in rows) else "–" for _, _, rows in runs])
@@ -118,7 +122,17 @@ def report(run_dirs: list[str], weights: dict) -> str:
     row("thinking tokens / task (median)", [fmt(med([r.get("reasoning_tokens") for r in rows]), 0) for _, _, rows in runs])
     row("wall time / task (median, s)", [fmt(med([r.get("elapsed") for r in rows]), 1) for _, _, rows in runs])
     row("decode tok/s in tasks (median)", [fmt(med([r.get("decode_tps") for r in rows]), 0) for _, _, rows in runs])
-    for probe in ("short_answer", "long_code", "prefill_16k"):
+    if harness:
+        cache = lambda rows: (sum(r.get("cached_tokens") or 0 for r in rows) / max(1, sum(r.get("prompt_tokens") or 0 for r in rows)))
+        row("model requests / task (median)", [fmt(med([r.get("turns") for r in rows]), 0) for _, _, rows in runs])
+        row("tool calls / task (median)", [fmt(med([r.get("tool_calls") for r in rows]), 0) for _, _, rows in runs])
+        row("overhead: first prompt tokens (median)", [fmt(med([r.get("first_prompt_tokens") for r in rows]), 0) for _, _, rows in runs])
+        row("prompt tokens / task (median)", [fmt(med([r.get("prompt_tokens") for r in rows]), 0) for _, _, rows in runs])
+        row("output tokens / task (median)", [fmt(med([r.get("completion_tokens") for r in rows]), 0) for _, _, rows in runs])
+        row("prompt tokens served from cache", [fmt(cache(rows), 0, pct=True) for _, _, rows in runs])
+        row("failed model requests", [str(sum(r.get("request_errors") or 0 for r in rows)) for _, _, rows in runs])
+        row("timeouts / crashes", [str(sum(1 for r in rows if r.get("finish") not in ("ok", None))) for _, _, rows in runs])
+    for probe in (("short_answer", "long_code", "prefill_16k") if any(m.get("speed") for _, m, _ in runs) else ()):
         key = "prefill_tps" if probe == "prefill_16k" else "decode_tps"
         vals = []
         for _, m, _ in runs:

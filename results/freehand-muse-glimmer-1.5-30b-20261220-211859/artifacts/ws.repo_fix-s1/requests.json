@@ -1,0 +1,62 @@
+[
+ {
+  "t": 1797820110.0700543,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.009,
+  "elapsed": 0.952,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 1183,
+  "completion_tokens": 100,
+  "reasoning_tokens": 3,
+  "cached_tokens": 0,
+  "tool_calls": 1,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797820111.041228,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.008,
+  "elapsed": 0.493,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 1774,
+  "completion_tokens": 63,
+  "reasoning_tokens": 0,
+  "cached_tokens": 1181,
+  "tool_calls": 1,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797820111.5691352,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.009,
+  "elapsed": 9.852,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 2216,
+  "completion_tokens": 1863,
+  "reasoning_tokens": 1303,
+  "cached_tokens": 1836,
+  "tool_calls": 1,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797820121.486182,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.008,
+  "elapsed": 1.068,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 3028,
+  "completion_tokens": 127,
+  "reasoning_tokens": 11,
+  "cached_tokens": 2214,
+  "tool_calls": 0,
+  "stop": "stop"
+ }
+]

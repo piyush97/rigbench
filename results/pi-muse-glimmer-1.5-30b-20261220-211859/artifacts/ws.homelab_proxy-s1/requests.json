@@ -1,0 +1,77 @@
+[
+ {
+  "t": 1797819598.4737246,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.012,
+  "elapsed": 1.355,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 1880,
+  "completion_tokens": 143,
+  "reasoning_tokens": 3,
+  "cached_tokens": 0,
+  "tool_calls": 2,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797819599.838064,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.01,
+  "elapsed": 1.116,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 3143,
+  "completion_tokens": 184,
+  "reasoning_tokens": 0,
+  "cached_tokens": 2022,
+  "tool_calls": 3,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797819600.9598603,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.011,
+  "elapsed": 1.677,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "error": "client went away"
+ },
+ {
+  "t": 1797819602.6902573,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.011,
+  "elapsed": 0.67,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "error": "client went away"
+ },
+ {
+  "t": 1797819603.3632457,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.011,
+  "elapsed": 0.363,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "prompt_tokens": 5768,
+  "completion_tokens": 85,
+  "reasoning_tokens": 0,
+  "cached_tokens": 5729,
+  "tool_calls": 1,
+  "stop": "tool_calls"
+ },
+ {
+  "t": 1797819603.7675471,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "status": 200,
+  "ttfb": 0.01,
+  "elapsed": 0.801,
+  "model_asked": "muse-glimmer-1.5-30b-local",
+  "error": "client went away"
+ }
+]
