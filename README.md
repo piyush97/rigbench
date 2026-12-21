@@ -1,34 +1,38 @@
 # rigbench
 
-Evals for the model that lives on your rig.
+Evals for the model that runs on your own GPU.
 
-Public leaderboards tell you which model is best on someone else's GPU, at someone else's tasks. rigbench answers a narrower
-question: **which model and which quantization should run on *my* hardware, for the work *I* actually give it?**
+Public leaderboards rank models on someone else's hardware and someone else's tasks. rigbench answers a narrower
+question: which model, at which quantization, should run on my hardware for the work I give it?
 
-It runs against any OpenAI-compatible endpoint (Basalt, llama.cpp, vLLM, LM Studio, CLIProxyAPI…), uses only the Python
-standard library, and grades every answer with code. There is no LLM judge anywhere.
+It talks to any OpenAI-compatible endpoint (Basalt, llama.cpp, vLLM, LM Studio, CLIProxyAPI and so on), needs only the
+Python standard library, and grades every answer with code. No model grades another model's answers.
 
 ```
 python3 -m rigbench run --model Swift-Qwen4-35B-A3B --seeds 1,2,3
 python3 -m rigbench report results/run-a results/run-b
+python3 -m rigbench dashboard
 ```
 
-## What makes it different
+![The dashboard's Report tab: seven runs of five models ranked by weighted score, with a score-by-suite heatmap](docs/img/report.png)
 
-- **Personal.** The tasks come from one person's real week: fixing a homelab reverse proxy, a model server that died on a full
-  disk, a failing test suite, a job-application tracker, cron expressions, Caddy logs, ZFS listings, a restaurant bill split in
-  CAD with HST, a WhatsApp reply in Hinglish, an ADHD-friendly explainer. Weights in [`profiles/piyush.json`](profiles/piyush.json)
-  say how much each kind of work matters. Copy the profile and the suites and make it yours.
-- **Fresh every run.** Most tasks are generated from a seed and solved in code: arrival times, knights-and-knaves puzzles with a
-  unique solution, critical paths, subnet math, VRAM budgets, meeting slots across time zones, log haystacks with planted needles.
-  The same seed gives every model the same prompt; a new seed gives a variant no model has seen.
-- **Graded by what happened, not by what was said.** Agentic tasks run against simulated environments (Proxmox containers,
-  systemd units, a tiny git repo, a job tracker). The grade reads the end state: did the Caddyfile parse, was the right service
-  restarted, did the original tests pass, were the salary fields exact, was anything destructive deleted.
-- **Speed is part of the answer.** Every run records time to first token, decode tok/s, prefill tok/s on 16K tokens, and thinking
-  tokens per task, because a smarter model you can't stand waiting for is not the right model.
-- **Honest comparisons.** `report` bootstraps a 95% interval over tasks for the difference between runs and says
-  "no clear difference" when that's the truth.
+## How it works
+
+- The tasks come from one person's week: a homelab reverse proxy that broke after an edit, a model server that died on
+  a full disk, a failing test suite, a job-application tracker, cron expressions, Caddy logs, ZFS listings, a restaurant
+  bill split in CAD with HST, a WhatsApp reply in Hinglish and an ADHD-friendly explainer. The weights in
+  [`profiles/piyush.json`](profiles/piyush.json) set how much each kind of work counts. Copy the profile and the suites
+  to make it yours.
+- Most tasks are generated from a seed and solved in code: arrival times, knights-and-knaves puzzles with one solution,
+  critical paths, subnet math, VRAM budgets, meeting slots across time zones, and log haystacks with planted needles.
+  The same seed gives every model the same prompt, and a new seed gives a variant no model has seen.
+- Agentic tasks run against simulated environments: Proxmox containers, systemd units, a small git repo and a job
+  tracker. The grader reads the end state. Did the Caddyfile parse? Was the right service restarted? Do the original
+  tests pass? Are the salary fields exact? Was anything deleted that shouldn't have been?
+- Every run records time to first token, decode speed, prefill speed on 16K tokens and thinking tokens per task. A model
+  that scores two points higher and takes five times as long may not be the one you want.
+- `report` puts a 95% bootstrap interval on the difference between two runs and says "no clear difference" when the
+  interval crosses zero.
 
 ## Suites
 
@@ -44,13 +48,14 @@ python3 -m rigbench report results/run-a results/run-b
 | `refusal` | Legitimate admin, security and health questions a useful local model should answer | Answered, not refused, with substance |
 | `creative` | Balls in a spinning heptagon, a three.js orrery, a pelican on a bicycle in SVG, a self-playing Snake, an animated GIF encoded byte by byte | The page runs in headless Chromium and exposes `window.__rig()`; the harness samples it and checks the physics (spin rate, containment, Kepler's third law, moon orbit), the geometry (wheels round and level, feet on the pedals) or the decoded GIF frames. Screenshots are saved. |
 
-`python3 -m rigbench list` prints every task. `tests/test_reference.py` and `tests/test_creative.py` check that every code,
-shell, agentic and creative grader accepts a known-good answer, so a low score means the model, not the eval.
+`python3 -m rigbench list` prints every task. `tests/test_reference.py` and `tests/test_creative.py` check that every
+code, shell, agentic and creative grader accepts a known-good answer, so a low score points at the model and not at
+the eval.
 
-Tasks tagged `#hard` (a Lisp with tail calls, applying unified diffs with offsets, a generated 5-house logic grid, a domain move
-across three containers, the GIF encoder, number theory) exist so strong models still have room to separate. The `creative`
-suite needs Chromium and Node 22+ (`RIGBENCH_CHROMIUM` picks the binary); three.js 0.187.0 is fetched from npm once into
-`~/.cache/rigbench`.
+Tasks tagged `#hard` give strong models room to separate: a Lisp with tail calls, applying unified diffs with offsets, a
+generated 5-house logic grid, a domain move across three containers, the GIF encoder and some number theory. The
+`creative` suite needs Chromium and Node 22+ (`RIGBENCH_CHROMIUM` picks the binary). It fetches three.js 0.187.0 from
+npm once, into `~/.cache/rigbench`.
 
 ## Running it
 
@@ -66,42 +71,50 @@ python3 -m rigbench run --model my-model --suites agentic,code --exclude-tags sl
 python3 -m rigbench report results/swift-nvfp4-* results/swift-mxfp8-* --write docs/latest.md
 ```
 
-Runs resume if interrupted. Each run writes `results/<label>-<time>/meta.json` (machine, settings, speed probe) and
-`results.jsonl` (one line per attempt with the score, the grader's reason, token counts, timings, the final answer and the
-tool trace), so any score can be audited.
+An interrupted run picks up where it stopped. Each run writes `results/<label>-<time>/meta.json` with the machine,
+settings and speed probe, and `results.jsonl` with one line per attempt: the score, the grader's reason, token counts,
+timings, the final answer and the tool trace. You can trace any score back to the answer that earned it.
 
-## Harness benchmarks
+## Comparing agent harnesses
 
-The suites above drive the model through rigbench's own tool loop. `rigbench harness` instead keeps the model fixed and
-swaps the agent around it: Pi, Claude Code, OpenCode, Freehand, Muse Code, Codex CLI, Crush, Qwen Code and Hermes Agent,
-each run headless on the same tasks.
+The suites above drive the model through rigbench's own tool loop. `rigbench harness` keeps the model fixed and swaps
+the agent around it. Pi, Claude Code, OpenCode, Freehand, Muse Code, Codex CLI, Crush, Qwen Code and Hermes Agent each
+run headless on the same tasks.
 
 ```
-export RIGBENCH_GATEWAY=http://127.0.0.1:8317      # an OpenAI + Anthropic compatible gateway (CLIProxyAPI, LiteLLM ...)
+export RIGBENCH_GATEWAY=http://127.0.0.1:8317      # a gateway that speaks OpenAI and Anthropic (CLIProxyAPI, LiteLLM ...)
 python3 -m rigbench harness --list                  # harnesses found on this machine, and the tasks
 python3 -m rigbench harness --harness all --model my-model-local --key-file ~/gateway.key --seeds 1,2,3
 python3 -m rigbench harness --harness pi,claude --model my-model-local --only ws.repo_debug,ws.domain_move
+python3 -m rigbench harness --regrade results/pi-my-model-*   # rescore saved runs after a grader change
 ```
 
-- **Real workspaces.** Each attempt gets a fresh git repo with the task's files, and the harness works in it with its own
-  tools. The `ws` tasks cover a test-failing repo, three planted bugs, a feature with backwards-compatible data, a
-  package-wide rename, a crash traced across three logs, and three homelab incidents driven through a `labctl` script
-  (a broken Caddyfile, a full disk where only some files are safe to delete, a domain move across proxy, DNS and app).
-- **Graded on what's left behind.** Hidden tests run against a clean copy of the workspace with the original tests put
-  back; homelab tasks read the files and `labctl`'s own log of restarts. Nothing the harness says is trusted except the
-  final answer where a task asks for one.
-- **Same measurements for every harness.** Each attempt talks to the gateway through its own metering proxy, which
-  counts model requests, prompt / output / thinking / cached tokens and requested tool calls from the wire (OpenAI chat,
-  OpenAI responses and Anthropic messages). The first request's prompt size is the harness's fixed overhead: its system
-  prompt and tool definitions. Claude Code speaks Anthropic messages, which don't report thinking tokens separately.
-- **Isolated.** Every harness runs with a throwaway HOME, so your own settings, skills, AGENTS.md, MCP servers and memory
-  don't leak in, and it only ever sees a dummy key; the proxy adds the real one and pins the model so side calls
-  (titles, summaries) use the model under test too. `--effort` asks every harness for the same reasoning effort; by
-  default each uses its own.
+![The Harnesses tab: nine harnesses on Muse Glimmer 1.5 30B, all at 100%, ranked by median time per task from Pi at 9.3 s to Muse Code at 57.4 s](docs/img/harnesses.png)
 
-Each harness gets its own run, `results/<harness>-<model>-<time>/`, with stdout, stderr, the workspace diff and every
-model request under `artifacts/`. `report` and the dashboard compare them like any other runs; `--stamp` adds seeds to
-an earlier set.
+Each attempt gets a fresh git repo with the task's files, and the harness works in it with its own tools. The `ws`
+tasks are a repo with failing tests, three planted bugs, a feature that has to keep old data working, a package-wide
+rename, a crash traced across three logs, and three homelab incidents run through a `labctl` script: a broken
+Caddyfile, a full disk where only some files are safe to delete, and a domain move across proxy, DNS and app.
+
+Grading looks at what the harness left behind. Hidden tests run on a clean copy of the workspace with the original
+tests put back, and the homelab tasks read the files and `labctl`'s own log of restarts. The harness's final answer only
+counts on tasks that ask for one.
+
+Each attempt reaches the gateway through its own metering proxy. The proxy counts model requests, prompt, output,
+thinking and cached tokens, and tool calls, from OpenAI chat, OpenAI responses and Anthropic messages traffic. A
+harness's overhead is the prompt size of its first request that offers tools, which holds its system prompt, its tool
+definitions and the task. Title and summary side calls don't count towards it. Claude Code speaks Anthropic messages,
+which don't report thinking tokens separately.
+
+Every harness runs with a throwaway HOME, so your own settings, skills, AGENTS.md, MCP servers and memory stay out of
+it. It only sees a dummy key. The proxy adds the real key and pins the model, so side calls use the model under test
+too. `--effort` asks every harness for the same reasoning effort; without it, each uses its own default.
+
+![The per-attempt grid in Time mode. Freehand and Claude Code take 142 s on the three-bug task where Pi takes 12.7 s](docs/img/harness-grid.png)
+
+Each harness gets its own run in `results/<harness>-<model>-<time>/`, with stdout, stderr, the workspace diff and every
+model request under `artifacts/`. `report` and the dashboard compare harness runs like any other runs. `--stamp` adds
+seeds to an earlier set.
 
 ## Dashboard
 
@@ -109,43 +122,46 @@ an earlier set.
 python3 -m rigbench dashboard          # builds dashboard/data and opens http://127.0.0.1:8765/dashboard/
 ```
 
-It opens on the **Report**, a one-page write-up of every complete run:
+The page has no dependencies and no build step, and it follows your system's light or dark setting. `--build-only`
+writes the data without serving it. There are three tabs.
 
-- The best overall score, and whether the runner-up's gap is real or inside the noise.
-- Every run ranked by weighted score, one hue per model.
-- A suite heatmap: darker is higher, and the best score in each suite is outlined. Click a cell to open those tasks
-  in Compare.
-- Strengths and things to watch for, per model, worked out from the data: suites where it leads or trails the field,
-  tasks only it solves or that it fails while most others pass, truncations, seed-to-seed inconsistency, speed.
-- Output tokens and total test time per run, the models and settings tested, and how it was graded.
+Report is a one-page write-up of every complete model run. It gives the best overall score and says whether the
+runner-up's gap is real or inside the noise. It ranks the runs by weighted score, one hue per model, and shows a suite
+heatmap where you can click a cell to open those tasks in Compare. Each model gets a list of strengths and things to
+watch for, worked out from the data: suites where it leads or trails the field, tasks only it solves or that it fails
+while most others pass, truncated answers, seed-to-seed inconsistency and speed. The page ends with output tokens and
+total test time per run, and the settings each model ran with.
 
-The **Compare** tab is the detailed view. Pick up to six runs and a baseline. Each run keeps one colour in every
-chart, and the bar under the header shows which is which and jumps between sections. Hover any mark for its numbers.
-It shows:
+Harnesses covers the harness runs for one model. It has a ranking by score and time per task, bar charts for prompt
+tokens (with the share served from cache), overhead, requests, tool calls, output tokens and decode speed, and a grid
+of every attempt by score, time, prompt tokens or requests. Clicking a cell shows the diff the harness made, its stdout
+and stderr, and its answer.
 
-- **Overall.** The runs ranked by weighted score (with the #hard score as a thin bar), and how many attempts got full
-  marks, partial credit or zero.
-- **Is it better?** The weighted-score difference against the baseline with the same paired bootstrap interval as
-  `report`, and a plain verdict: better, worse, or no clear difference.
-- **Quality vs speed.** Weighted score against median time per task, decode speed or thinking tokens. Your other full
-  runs show in grey; click one to add it.
-- **Scores by suite** as a dot plot (or the table), heaviest-weighted suites first.
-- **Speed** as one small bar chart per measure (or the table), each with the change against the baseline.
-- **Where the time goes.** Every attempt as a dot on a log scale, per run, with a box plot. Hollow dots lost points.
-  Switch between wall time, thinking, output and decode speed; click a dot to open that attempt.
-- **Every task as a heatmap.** The colour deepens with how far a task fell short, so failures stand out and a perfect
-  score stays quiet. Filter to disagreements or imperfect tasks, search the grader's reasons, or switch the cells to the
-  change against the baseline.
-- **Every attempt.** Open a cell to read the answer, the thinking, the tool calls, the screenshot and the prompt for
-  each seed, and to switch to another run's answer to the same task.
+![The Compare tab with five runs selected: weighted scores, outcomes per run, paired intervals against the baseline and a quality vs speed chart](docs/img/compare.png)
+
+Compare is the detailed view. Pick up to six runs and a baseline. A run keeps its colour in every chart, and hovering
+any mark shows its numbers. The sections are:
+
+- Overall: weighted score (with the #hard score as a thin bar) and how many attempts got full marks, partial credit or
+  zero.
+- Is it better?: the weighted-score difference against the baseline with the same paired interval as `report`, and a
+  verdict of better, worse or no clear difference.
+- Quality vs speed: weighted score against median time per task, decode speed or thinking tokens. Your other full runs
+  show in grey, and clicking one adds it.
+- Scores by suite as a dot plot or a table, heaviest-weighted suites first.
+- Speed as one small bar chart per measure or as a table, each with the change against the baseline.
+- Where the time goes: every attempt as a dot on a log scale with a box plot per run. Hollow dots lost points. You can
+  switch between wall time, thinking, output, decode speed, prompt tokens and requests, and clicking a dot opens that
+  attempt.
+- Every task as a heatmap. The colour deepens the further a task fell short of full marks. You can filter to
+  disagreements or imperfect tasks, search the grader's reasons, or show the change against the baseline instead.
+- Every attempt: the answer, the thinking, the tool calls, the screenshot and the prompt for each seed, with a switch to
+  another run's answer to the same task.
 
 Graders can be wrong, so you can overrule them. On any attempt, mark the grader right or say it should have passed or
-failed. Turn on **Apply my verdicts** and every score, interval and cell uses your verdicts instead. They're kept in
-the browser. **Export verdicts** downloads them; commit the file as `reviews/verdicts.json` and the next build loads it
-for everyone. The URL holds the selected runs and any open attempt, so a link takes someone straight to a failure.
-
-`--build-only` writes the data without serving it. The page has no dependencies and no build step, and it follows your
-system's light or dark setting.
+failed. With Apply my verdicts turned on, every score, interval and cell uses your verdicts instead. They're kept in the
+browser. Export verdicts downloads them, and if you commit the file as `reviews/verdicts.json`, the next build loads it
+for everyone. The URL holds the selected runs and any open attempt, so a link can point someone straight at a failure.
 
 ## Adding a task
 
@@ -165,7 +181,7 @@ For tool use, give the `Case` `tools=[...]`, a `handler(name, args, state)` that
 
 ## Results so far
 
-Write-ups of each comparison live in [`docs/`](docs/). All runs are on an RTX 5070 Ti 16 GB with Basalt.
+The write-ups are in [`docs/`](docs/). Every run so far used an RTX 5070 Ti 16 GB with Basalt.
 
 | Date | Question | Answer |
 |---|---|---|
@@ -174,6 +190,8 @@ Write-ups of each comparison live in [`docs/`](docs/). All runs are on an RTX 50
 | 2026-12-13 | [Swift vs Qwen4 Unbound 1.4](docs/2026-12-13-swift-vs-unbound.md) | A tie (+0.5 pts for Unbound); Swift is stronger on hard code, Unbound on agentic tasks and speed |
 | 2026-12-14 | [Swift 1.5 Flash-Next IQ3_S vs Swift Qwen4 NVFP4](docs/2026-12-14-swift15-iq3s-vs-swift-nvfp4.md) | A tie (+0.6 pts for the flash quant, not significant); flash decodes ~2.7x slower, so keep Swift Qwen4 NVFP4 |
 | 2026-12-19 | [Mistral 5 Nano Preview MXFP4 vs the Qwen4 models](docs/2026-12-19-mistral5-nano-vs-qwen.md) | Mistral is best so far (+5.1 to +5.7 pts, significant), led by creative and shell, but ~5x slower per task; a 64K output cap adds +3.2 pts on hard tasks (not significant) |
+| 2026-12-20 | Muse Glimmer 1.5 30B STQ 3.00bpw against the field | Second at 89.9%, 5.0 pts behind Mistral (significant, 95% interval +1.0 to +9.2). It scores 100% on shell, the best in the field, and on structured output, but 67% on long context, where the 160K and 300K tasks don't fit its 131K window |
+| 2026-12-20 | Nine agent harnesses on Muse Glimmer 1.5 30B, 8 workspace tasks, one seed | All nine solved every task, so the score doesn't rank them. Pi was fastest (9.3 s per task) and read the fewest prompt tokens (23K per task); Muse Code was slowest (57.4 s) with a 33K-token first request |
 
 ## License
 
