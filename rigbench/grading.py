@@ -4,11 +4,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import resource
 import subprocess
 import sys
 import tempfile
 
 FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+-]*)[^\n]*\n(.*?)```", re.S)
+
+
+def cpu_limit(seconds: int):
+    """preexec_fn capping a grader subprocess's CPU time (soft, then hard), so a runaway loop dies even if it forks."""
+    def _f():
+        resource.setrlimit(resource.RLIMIT_CPU, (max(1, seconds), max(1, seconds) + 1))
+    return _f
 
 
 def last_line(text: str) -> str:
@@ -56,7 +64,7 @@ def run_python(code: str, tests: str, timeout: float = 20) -> tuple[bool, str]:
             f.write(code + "\n\n# ---- hidden tests ----\n" + tests + "\nprint('RIGBENCH_PASS')\n")
         try:
             p = subprocess.run([sys.executable, "-I", path], cwd=d, capture_output=True, text=True, timeout=timeout,
-                               env={"PATH": "/usr/bin:/bin", "HOME": d})
+                               preexec_fn=cpu_limit(timeout), env={"PATH": "/usr/bin:/bin", "HOME": d})
         except subprocess.TimeoutExpired:
             return False, "timeout"
         ok = p.returncode == 0 and "RIGBENCH_PASS" in p.stdout
@@ -73,7 +81,7 @@ def run_shell(script: str, files: dict[str, str], timeout: float = 15) -> tuple[
                 f.write(body)
         try:
             p = subprocess.run(["bash", "-c", script], cwd=d, capture_output=True, text=True, timeout=timeout,
-                               env={"PATH": "/usr/bin:/bin", "HOME": d, "LC_ALL": "C"})
+                               preexec_fn=cpu_limit(timeout), env={"PATH": "/usr/bin:/bin", "HOME": d, "LC_ALL": "C"})
             return p.returncode, p.stdout, p.stderr
         except subprocess.TimeoutExpired:
             return -1, "", "timeout"

@@ -342,3 +342,16 @@ def grid_route(rng):
     q = ("A grid, rows top to bottom. S is the start, G the goal, # is blocked, . is open. "
          "You may move one square up, down, left or right. What is the fewest moves from S to G? Answer with a number.\n" + "\n".join(rows) + LAST)
     return exact_case(q, str(dist[(w - 1, h - 1)]), numeric=True)
+
+
+@task("reasoning.recurrence", "Hard: term of a generated two-term linear recurrence", tags=("hard",))
+def recurrence(rng):
+    p, q = rng.choice([-3, -2, -1, 1, 2, 3]), rng.choice([-3, -2, -1, 1, 2, 3])
+    a0, a1 = rng.randint(-5, 5), rng.randint(-5, 5)
+    n = rng.randint(12, 16)
+    seq = [a0, a1]
+    while len(seq) <= n:
+        seq.append(p * seq[-1] + q * seq[-2])
+    qtext = (f"A sequence is defined by a(0) = {a0}, a(1) = {a1}, and a(n) = {p}*a(n-1) + {q}*a(n-2) for n >= 2. "
+             f"What is a({n})? Answer with a number." + LAST)
+    return exact_case(qtext, str(seq[n]), numeric=True)

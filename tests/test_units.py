@@ -10,7 +10,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rigbench import export
+from rigbench.__main__ import parse_seeds
 from rigbench.client import Client
+from rigbench.grading import run_python
 from rigbench.registry import Reply, load_suites, rng_for
 from rigbench.report import paired, weighted
 
@@ -79,6 +81,28 @@ class RetryTests(unittest.TestCase):
     def test_non_retryable_400(self):
         r = self._client([Reply(finish_reason="http_400", content="bad", elapsed=0.1)]).chat([], 10)
         self.assertEqual(r.attempts, 1)
+
+
+class SeedAndTaskTests(unittest.TestCase):
+    def test_parse_seeds_dedupes_and_preserves_order(self):
+        self.assertEqual(parse_seeds("1,2,1,3,2"), [1, 2, 3])
+        self.assertEqual(parse_seeds(" 4 , 5 "), [4, 5])
+
+    def test_parse_seeds_rejects_bad_specs(self):
+        for bad in ("", "a", "1,x"):
+            with self.assertRaises(SystemExit):
+                parse_seeds(bad)
+
+    def test_recurrence_gold_grades(self):
+        tasks = load_suites()
+        for seed in (1, 2, 3):
+            case = tasks["reasoning.recurrence"].build(rng_for(seed, "reasoning.recurrence"))
+            self.assertEqual(case.grade(Reply(content=case.gold), [], case.state)[0], 1.0)
+
+    def test_run_python_cpu_limit_kills_runaway(self):
+        ok, detail = run_python("while True: pass", "assert True", timeout=2)
+        self.assertFalse(ok)
+        self.assertEqual(detail, "timeout")
 
 
 class ReportTests(unittest.TestCase):

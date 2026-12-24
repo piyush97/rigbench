@@ -22,6 +22,17 @@ def profile(name: str) -> dict:
     return json.load(open(path))
 
 
+def parse_seeds(spec: str) -> list[int]:
+    """`--seeds` value -> deduplicated, order-preserving seed list; empty/invalid specs fail loudly."""
+    try:
+        seeds = [int(s) for s in spec.split(",") if s.strip()]
+    except ValueError:
+        sys.exit(f"rigbench: --seeds must be comma-separated integers, got {spec!r}")
+    if not seeds:
+        sys.exit("rigbench: --seeds needs at least one seed")
+    return list(dict.fromkeys(seeds))
+
+
 def shot_for(run_dir: str, task_id: str, seed: int):
     """The screenshot of one task/seed: shot-*.png with the highest ms in its filename.
 
@@ -121,7 +132,7 @@ def main(argv=None):
     r.add_argument("--top-p", dest="top_p", type=float, default=None)
     r.add_argument("--seed", type=int, default=None)
     r.add_argument("--config", help="JSON file whose keys merge into the request body (endpoint preset)")
-    r.add_argument("--profile", help="profile whose weights the end-of-run summary uses (default: profiles/<name>.json if it exists)")
+    r.add_argument("--profile", default="piyush", help="profile whose weights the end-of-run summary uses (default: piyush, if profiles/piyush.json loads)")
     r.add_argument("--no-speed", action="store_true")
     r.add_argument("--speed-only", action="store_true", help="only (re)measure speed and store it in --out's meta.json")
     r.add_argument("--note", action="append", default=[], help="key=value facts to keep with the run (quant, engine build ...)")
@@ -182,7 +193,7 @@ def main(argv=None):
                       [s for s in a.only.split(",") if s], [s for s in a.exclude_tags.split(",") if s])
         if not chosen:
             sys.exit("rigbench export: no tasks matched")
-        rows, skipped = export_rows(chosen, [int(s) for s in a.seeds.split(",") if s.strip()])
+        rows, skipped = export_rows(chosen, parse_seeds(a.seeds))
         for tid, seed, why in skipped:
             print(f"skipped {tid} s{seed}: {why}", file=sys.stderr)
         if not rows:
@@ -241,7 +252,7 @@ def main(argv=None):
     out = a.out or os.path.join(HERE, "results", f"{label}-{time.strftime('%Y%m%d-%H%M%S')}")
     meta = {"label": label, "model": a.model, "base_url": a.base_url, "effort": a.effort or "server default",
             "preset": a.config, "temperature": a.temperature, "top_p": a.top_p, "seed": a.seed,
-            "notes": dict(n.split("=", 1) for n in a.note if "=" in n), "concurrency": a.concurrency}
+            "notes": dict(n.split("=", 1) for n in a.note if "=" in n), "concurrency": a.concurrency, "profile": a.profile}
     if a.speed_only:
         from .runner import speed_probe
         mp = os.path.join(out, "meta.json")
@@ -252,8 +263,9 @@ def main(argv=None):
         for x in m["speed"]:
             print(x)
         return
-    print(f"{len(chosen)} tasks x {len(a.seeds.split(','))} seeds -> {out}")
-    run(client, chosen, [int(s) for s in a.seeds.split(",")], out, a.concurrency, meta, speed=not a.no_speed)
+    seeds = parse_seeds(a.seeds)
+    print(f"{len(chosen)} tasks x {len(seeds)} seeds -> {out}")
+    run(client, chosen, seeds, out, a.concurrency, meta, speed=not a.no_speed)
     weights = {}
     if a.profile:
         try:
@@ -294,7 +306,7 @@ def harness_cmd(a):
     only = [s for s in a.only.split(",") if s]
     excl = set(s for s in a.exclude_tags.split(",") if s)
     chosen = [t for t in WS_TASKS.values() if (not only or t.id in only) and not set(t.tags) & excl]
-    seeds = [int(s) for s in a.seeds.split(",")]
+    seeds = parse_seeds(a.seeds)
     stamp = a.stamp or time.strftime("%Y%m%d-%H%M%S")
     short = a.model.removesuffix("-local")
     opts = {"context": a.context, "max_output": a.max_output, "effort": a.effort, "timeout": a.timeout, "keep": a.keep,

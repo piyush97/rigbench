@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import resource
 import subprocess
 import sys
 import tempfile
@@ -50,8 +51,10 @@ def run_python_partial(code: str, tests: str, timeout: float = 20) -> tuple[floa
         with open(harness, "w") as f:
             f.write(_PARTIAL_HARNESS)
         try:
+            def _cpu():
+                resource.setrlimit(resource.RLIMIT_CPU, (timeout, timeout + 1))
             p = subprocess.run([sys.executable, "-I", harness, src, tests], cwd=d, capture_output=True,
-                               text=True, timeout=timeout, env={"PATH": "/usr/bin:/bin", "HOME": d})
+                               text=True, timeout=timeout, preexec_fn=_cpu, env={"PATH": "/usr/bin:/bin", "HOME": d})
         except subprocess.TimeoutExpired:
             return 0.0, "timeout"
         out = p.stdout
@@ -519,3 +522,31 @@ def bug_hunt(rng):
           '{"bugs": [{"file": str, "line": int, "kind": str, "why": str}]}  '
           "with line numbers relative to the diff shown (1-indexed). Reply with the JSON only.\n\n" + BUGHUNT_DIFF}],
         _bughunt_grade, max_tokens=16000)
+
+
+@task("code.rpn_eval", "Hard: evaluate reverse Polish notation with mixed int/float semantics", tags=("hard",))
+def rpn_eval(rng):
+    return simple(
+        "Write `eval_rpn(tokens: list[str]) -> int | float` evaluating reverse Polish notation. Tokens are integer literals "
+        "(optionally negative, e.g. `-12`) or one of the binary operators `+`, `-`, `*`, `/`, `%`, `**`. Pop the right operand first, "
+        "then the left. `+`, `-`, `*`, `%` and `**` keep integer arithmetic (Python semantics, including `**` with a negative exponent "
+        "returning a float and `%` taking the divisor's sign); `/` is true division and always returns a float. Raise `ValueError` for an "
+        "empty token list, an unknown token, too few operands, or leftover operands after one value remains. Division or modulo by zero "
+        "raises `ZeroDivisionError`.",
+        """
+assert eval_rpn(["3", "4", "+"]) == 7
+assert eval_rpn(["10", "4", "-"]) == 6
+assert eval_rpn(["10", "4", "/"]) == 2.5
+assert eval_rpn(["10", "4", "%"]) == 2
+assert eval_rpn(["-7", "3", "%"]) == 2
+assert eval_rpn(["2", "10", "**"]) == 1024
+assert eval_rpn(["2", "-1", "**"]) == 0.5
+assert eval_rpn(["5", "1", "2", "+", "4", "*", "+", "3", "-"]) == 14
+assert eval_rpn(["-12", "5", "+"]) == -7
+for bad in [[], ["+"], ["1", "+"], ["1", "2"], ["1", "x", "+"], ["1.5", "2", "+"]]:
+    try: eval_rpn(bad); raise AssertionError(bad)
+    except ValueError: pass
+for z in [["1", "0", "/"], ["1", "0", "%"], ["0", "-1", "**"]]:
+    try: eval_rpn(z); raise AssertionError(z)
+    except ZeroDivisionError: pass
+""")
