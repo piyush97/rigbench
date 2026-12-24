@@ -19,8 +19,9 @@ class Reply:
     usage: dict = field(default_factory=dict)
     ttft: float | None = None        # seconds to the first streamed token (thinking or answer)
     ttfat: float | None = None       # seconds to the first answer token (thinking excluded)
-    elapsed: float = 0.0             # wall time of the request
+    elapsed: float = 0.0             # wall time of the request (all attempts)
     gen_time: float = 0.0            # first token to last token
+    attempts: int = 1                # request attempts made (1 = no retry needed)
 
 
 @dataclass
@@ -33,6 +34,8 @@ class Case:
     max_turns: int = 1
     state: dict = field(default_factory=dict)
     timeout: float = 1800
+    gold: str | None = None  # known-good final answer, when the task has one (exported as Optima's `answer`)
+    rubric: str = ""  # how a reader should judge the reply, for exporters whose grader reads rather than runs
 
 
 @dataclass

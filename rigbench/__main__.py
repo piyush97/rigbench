@@ -111,7 +111,7 @@ def main(argv=None):
     r.add_argument("--key-file", help="file holding the API key (or set RIGBENCH_API_KEY)")
     r.add_argument("--model", required=True)
     r.add_argument("--label", help="name for this run in reports (default: the model)")
-    r.add_argument("--seeds", default="1", help="comma-separated seeds; each seed is a fresh variant of every generated task")
+    r.add_argument("--seeds", default="1,2,3", help="comma-separated seeds; each seed is a fresh variant of every generated task (default: 1,2,3)")
     r.add_argument("--suites", default="", help="comma-separated suites to run (default: all)")
     r.add_argument("--only", default="", help="comma-separated task ids")
     r.add_argument("--exclude-tags", default="", help="e.g. slow")
@@ -158,6 +158,13 @@ def main(argv=None):
     hb.add_argument("--list", action="store_true", help="list the harnesses (installed or not) and the tasks, then exit")
     hb.add_argument("--regrade", nargs="+", metavar="RUN",
                     help="re-grade saved harness runs with the current graders (rebuilds each workspace from its diff)")
+    ex = sub.add_parser("export", help="write generated tasks as an Optima benchmark sheet (CSV or JSONL), no model calls")
+    ex.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
+    ex.add_argument("--seeds", default="1", help="comma-separated seeds to export (default: 1)")
+    ex.add_argument("--suites", default="", help="comma-separated suites (default: readable suites only: reasoning,instruct,refusal,structured,longctx)")
+    ex.add_argument("--only", default="", help="comma-separated task ids")
+    ex.add_argument("--exclude-tags", default="", help="e.g. slow")
+    ex.add_argument("--out", default=os.path.join(HERE, "optima", "rigbench.jsonl"), help="output file")
     sub.add_parser("list", help="list the tasks")
     db = sub.add_parser("dashboard", help="build the dashboard data and serve it on localhost")
     db.add_argument("--port", type=int, default=8765)
@@ -169,6 +176,20 @@ def main(argv=None):
     tasks = load_suites()
     if a.cmd == "harness":
         return harness_cmd(a)
+    if a.cmd == "export":
+        from .export import READABLE_SUITES, export_rows, write_export
+        chosen = pick(tasks, [s for s in a.suites.split(",") if s] or list(READABLE_SUITES),
+                      [s for s in a.only.split(",") if s], [s for s in a.exclude_tags.split(",") if s])
+        if not chosen:
+            sys.exit("rigbench export: no tasks matched")
+        rows, skipped = export_rows(chosen, [int(s) for s in a.seeds.split(",") if s.strip()])
+        for tid, seed, why in skipped:
+            print(f"skipped {tid} s{seed}: {why}", file=sys.stderr)
+        if not rows:
+            sys.exit("rigbench export: no rows built")
+        print(f"wrote {write_export(rows, a.out, a.format)} ({len(rows)} rows, {len(chosen)} tasks)")
+        print("import it with: optima create --name \"rigbench (seed 1)\" --save <file>  (or optima import <draft> <file>)")
+        return
     if a.cmd == "list":
         for t in sorted(tasks.values(), key=lambda t: t.id):
             print(f"{t.id:28s} {t.title}  {' '.join('#' + x for x in t.tags)}")

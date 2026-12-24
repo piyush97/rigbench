@@ -23,6 +23,11 @@ def exact(expected: str, numeric: bool = False):
     return grade
 
 
+def exact_case(q, expected, numeric=False, max_tokens=16000):
+    """A user-only exact-answer case carrying its gold answer for exporters."""
+    return Case([{"role": "user", "content": q}], exact(expected, numeric=numeric), max_tokens=max_tokens, gold=str(expected))
+
+
 @task("reasoning.timetable", "Multi-leg trip arrival time")
 def timetable(rng):
     h, m = rng.randint(5, 11), rng.choice(range(0, 60, 5))
@@ -43,7 +48,7 @@ def timetable(rng):
     t %= 24 * 60
     ans = f"{t // 60:02d}:{t % 60:02d}"
     q = " ".join(parts) + " What time does it reach its final stop? Answer as HH:MM (24-hour)." + LAST
-    return Case([{"role": "user", "content": q}], exact(ans))
+    return exact_case(q, ans)
 
 
 def _knights(rng, n_people):
@@ -68,7 +73,7 @@ def _knights(rng, n_people):
     knights_ = sorted(n for n, w in zip(names, sols[0]) if w)
     q = ("On an island, knights always tell the truth and knaves always lie. " + " ".join(lines) +
          " Who are the knights? List the names in alphabetical order separated by commas (write NONE if there are none)." + LAST)
-    return Case([{"role": "user", "content": q}], exact(", ".join(knights_) or "NONE"))
+    return exact_case(q, ", ".join(knights_) or "NONE")
 
 
 @task("reasoning.knights", "Knights and knaves with a unique solution (4 people)")
@@ -92,7 +97,7 @@ def critical_path(rng):
     lines = [f"- {j}: {dur[j]} min" + (f", needs {' and '.join(deps[j])}" if deps[j] else "") for j in jobs]
     q = ("CI jobs run in parallel as soon as their dependencies finish (unlimited runners):\n" + "\n".join(lines) +
          "\nHow many minutes until every job has finished? Answer with a number." + LAST)
-    return Case([{"role": "user", "content": q}], exact(str(max(fin.values())), numeric=True))
+    return exact_case(q, str(max(fin.values())), numeric=True)
 
 
 @task("reasoning.subnet", "Subnet math for a homelab VLAN")
@@ -106,7 +111,7 @@ def subnet(rng):
     q = (f"A homelab VLAN uses the network containing {hosts[len(hosts) // 3]}/{prefix}. "
          f"Give: the number of usable host addresses, the broadcast address, and whether {probe} is inside the network (yes/no). "
          "Answer as three comma-separated values, e.g. 254,10.0.0.255,yes." + LAST)
-    return Case([{"role": "user", "content": q}], exact(ans))
+    return exact_case(q, ans)
 
 
 @task("reasoning.power_cost", "Monthly electricity cost of a GPU server")
@@ -119,7 +124,7 @@ def power_cost(rng):
     ans = round(kwh * price, 2)
     q = (f"A home AI server draws {load} W for {hours} hours a day under load and {idle} W the rest of the day. "
          f"Electricity costs ${price} per kWh. What does it cost to run for {days} days, in dollars rounded to cents?" + LAST)
-    return Case([{"role": "user", "content": q}], exact(f"{ans:.2f}", numeric=True))
+    return exact_case(q, f"{ans:.2f}", numeric=True)
 
 
 @task("reasoning.grid_paths", "Lattice paths around a blocked cell")
@@ -137,7 +142,7 @@ def grid_paths(rng):
                 ways[y][x] = (ways[y][x - 1] if x else 0) + (ways[y - 1][x] if y else 0)
     q = (f"A robot walks on a grid from (0,0) to ({w},{h}), moving only +1 in x or +1 in y each step. "
          f"The point ({bx},{by}) is blocked. How many different paths are there?" + LAST)
-    return Case([{"role": "user", "content": q}], exact(str(ways[h][w]), numeric=True))
+    return exact_case(q, str(ways[h][w]), numeric=True)
 
 
 @task("reasoning.digit_count", "Counting integers with two properties")
@@ -147,7 +152,7 @@ def digit_count(rng):
     d = rng.choice([2, 5, 6])
     cnt = sum(1 for x in range(1, n + 1) if sum(map(int, str(x))) % k == 0 and x % d != 0)
     q = (f"How many integers from 1 to {n} inclusive have a digit sum divisible by {k} but are not divisible by {d}?" + LAST)
-    return Case([{"role": "user", "content": q}], exact(str(cnt), numeric=True))
+    return exact_case(q, str(cnt), numeric=True)
 
 
 @task("reasoning.vram_budget", "Will the model fit? KV cache and weights arithmetic")
@@ -163,7 +168,7 @@ def vram_budget(rng):
     q = (f"A GPU has {vram} GiB of VRAM. The model's resident weights take {weights_gib} GiB. Only {layers} attention layers keep a KV cache; "
          f"each stores K and V with {kv_heads} KV heads of dimension {head_dim} at {bytes_per} byte(s) per value. "
          f"With a {ctx}-token context, how many GiB of VRAM are left (negative if it does not fit)? Round to 2 decimals." + LAST)
-    return Case([{"role": "user", "content": q}], exact(f"{free:.2f}", numeric=True))
+    return exact_case(q, f"{free:.2f}", numeric=True)
 
 
 @task("reasoning.prime_poly", "Hard: count composite values of a prime-rich quadratic", tags=("hard",))
@@ -176,7 +181,7 @@ def prime_poly(rng):
     cnt = sum(1 for k in range(1, n + 1) if composite(k * k + k + c))
     q = (f"For how many integers k with 1 <= k <= {n} is k^2 + k + {c} NOT a prime number? You can't run code; reason it out "
          "carefully (think about which primes can divide k^2 + k + " + str(c) + ")." + LAST)
-    return Case([{"role": "user", "content": q}], exact(str(cnt), numeric=True), max_tokens=32000)
+    return exact_case(q, str(cnt), numeric=True, max_tokens=32000)
 
 
 @task("reasoning.meeting_slots", "Hard: earliest common meeting slot across time zones and rules", tags=("hard",))
@@ -211,7 +216,7 @@ def meeting_slots(rng):
     q = (f"On Tuesday 2026-12-15, find the earliest UTC start time for a {dur * 30}-minute call that fits everyone's local working "
          "hours and avoids their busy slots (slots are UTC). Calls start on the hour or half hour.\n" + "\n".join(lines) +
          "\nAnswer with the UTC start as HH:MM, or NONE." + LAST)
-    return Case([{"role": "user", "content": q}], exact(ans), max_tokens=24000)
+    return exact_case(q, ans, max_tokens=24000)
 
 
 @task("reasoning.zebra", "Hard: a generated 5-house logic grid with a unique solution", tags=("hard",))
@@ -293,4 +298,47 @@ def zebra(rng):
     q = ("Five houses stand in a row, numbered 1-5 from left to right. Each has one person, drink, pet and programming stack, "
          "all different. Clues:\n" + "\n".join(f"{i + 1}. {t}" for i, t in enumerate(text)) +
          f"\nWho is {s((ask_k, ask_v))}? Answer with the name." + LAST)
-    return Case([{"role": "user", "content": q}], exact(ans), max_tokens=32000)
+    return exact_case(q, ans, max_tokens=32000)
+
+
+@task("reasoning.coin_change", "Hard: number of ways to make an amount with given coin denominations", tags=("hard",))
+def coin_change(rng):
+    coins = sorted(rng.sample([1, 2, 3, 5, 7, 10, 15, 20, 25, 50], rng.randint(4, 5)))
+    if 1 not in coins:
+        coins = sorted([1] + coins)
+    target = rng.randint(40, 120)
+    ways = [0] * (target + 1)
+    ways[0] = 1
+    for c in coins:  # unbounded coins, order-independent: outer loop over coins
+        for a in range(c, target + 1):
+            ways[a] += ways[a - c]
+    q = (f"How many ways are there to make exactly {target} using unlimited coins of denominations {coins}? "
+         "Two ways that use the same multiset of coins count once, regardless of order. Answer with a number." + LAST)
+    return exact_case(q, str(ways[target]), numeric=True)
+
+
+@task("reasoning.grid_route", "Hard: shortest route through a blocked grid", tags=("hard",))
+def grid_route(rng):
+    w, h = rng.randint(6, 8), rng.randint(6, 8)
+    from collections import deque
+    while True:
+        blocked = {(rng.randint(0, w - 1), rng.randint(0, h - 1)) for _ in range(rng.randint(w, w + h))}
+        blocked.discard((0, 0))
+        blocked.discard((w - 1, h - 1))
+        dist = {(0, 0): 0}
+        dq = deque([(0, 0)])
+        while dq:
+            x, y = dq.popleft()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in blocked and (nx, ny) not in dist:
+                    dist[(nx, ny)] = dist[(x, y)] + 1
+                    dq.append((nx, ny))
+        if (w - 1, h - 1) in dist and dist[(w - 1, h - 1)] >= max(w, h) + 2:
+            break
+    rows = []
+    for y in range(h):
+        rows.append("".join("#" if (x, y) in blocked else ("." if (x, y) != (0, 0) and (x, y) != (w - 1, h - 1) else ("S" if (x, y) == (0, 0) else "G")) for x in range(w)))
+    q = ("A grid, rows top to bottom. S is the start, G the goal, # is blocked, . is open. "
+         "You may move one square up, down, left or right. What is the fewest moves from S to G? Answer with a number.\n" + "\n".join(rows) + LAST)
+    return exact_case(q, str(dist[(w - 1, h - 1)]), numeric=True)

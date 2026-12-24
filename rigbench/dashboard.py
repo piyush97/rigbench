@@ -22,7 +22,7 @@ from .registry import load_suites, rng_for
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SLIM = ("task", "suite", "seed", "score", "detail", "turns", "tool_calls", "finish", "completion_tokens",
-        "reasoning_tokens", "prompt_tokens", "ttft", "ttfat", "elapsed", "decode_tps",
+        "reasoning_tokens", "prompt_tokens", "ttft", "ttfat", "elapsed", "decode_tps", "attempts", "infra_error",
         # harness runs only
         "cached_tokens", "first_prompt_tokens", "max_prompt_tokens", "request_errors", "model_time")
 PROMPT_CHARS = 6000

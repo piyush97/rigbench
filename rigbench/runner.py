@@ -50,9 +50,11 @@ def run_case(client: Client, t: Task, seed: int, out_dir: str | None = None) -> 
     think = sum(((x.usage or {}).get("completion_tokens_details") or {}).get("reasoning_tokens", 0) for x in replies)
     gen = sum(x.gen_time for x in replies)
     tool_errs = sum(str(e["result"]).startswith("error: arguments were not valid JSON") for e in trace)
+    infra = bool(replies) and (final.finish_reason == "error" or (final.finish_reason or "").startswith("http_"))
     return {
         "task": t.id, "suite": t.suite, "seed": seed, "score": round(float(score), 4), "detail": detail,
         "turns": len(replies), "tool_calls": len(trace), "finish": final.finish_reason,
+        "attempts": sum(x.attempts for x in replies), "infra_error": infra,
         "completion_tokens": comp, "reasoning_tokens": think,
         "prompt_tokens": sum((x.usage or {}).get("prompt_tokens", 0) for x in replies),
         "ttft": replies[0].ttft if replies else None, "elapsed": round(sum(x.elapsed for x in replies), 2),
@@ -153,7 +155,8 @@ def run(client: Client, tasks: list[Task], seeds: list[int], out_dir: str, concu
             try:
                 res = fut.result()
             except Exception as e:
-                res = {"task": t.id, "suite": t.suite, "seed": s, "score": 0.0, "detail": f"harness error: {e}"}
+                res = {"task": t.id, "suite": t.suite, "seed": s, "score": 0.0, "detail": f"harness error: {e}",
+                       "attempts": 1, "infra_error": True}
             with lock:
                 n += 1
                 out.write(json.dumps(res) + "\n"); out.flush()

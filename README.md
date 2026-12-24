@@ -71,9 +71,19 @@ python3 -m rigbench run --model my-model --suites agentic,code --exclude-tags sl
 python3 -m rigbench report results/swift-nvfp4-* results/swift-mxfp8-* --write docs/latest.md
 ```
 
-An interrupted run picks up where it stopped. Each run writes `results/<label>-<time>/meta.json` with the machine,
+Runs default to seeds 1,2,3 (one variant of each generated task per seed); transient failures (429, 5xx, timeouts before the first token) are retried with backoff and recorded in `attempts`, so a dropped connection is not scored as a wrong answer. An interrupted run picks up where it stopped. Each run writes `results/<label>-<time>/meta.json` with the machine,
 settings and speed probe, and `results.jsonl` with one line per attempt: the score, the grader's reason, token counts,
 timings, the final answer and the tool trace. You can trace any score back to the answer that earned it.
+
+## Exporting to Optima
+
+`rigbench export` turns the generated tasks into an [Optima](https://artificialanalysis.ai/optima) benchmark sheet — no model calls. By default it exports the suites a reader can judge (reasoning with its known answer, instruct, refusal, structured, longctx); code, shell, creative and agentic tasks stay with rigbench's own graders. Optima is a cross-check against hosted models, not a second source of truth: keep its runs out of the weighted score.
+
+```
+python3 -m rigbench export --out optima/rigbench.jsonl            # readable suites, seed 1
+python3 -m rigbench export --format csv --seeds 1,2 --suites reasoning,instruct --out optima/rigbench.csv
+optima create --name "rigbench" --save optima/rigbench.jsonl     # then optima launch <id> --model ...
+```
 
 ## Comparing agent harnesses
 

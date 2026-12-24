@@ -119,6 +119,8 @@ def report(run_dirs: list[str], weights: dict) -> str:
     for s in suites:
         row(f"{s} (×{weights.get(s, 1.0):g})", [fmt(weighted(rows, weights)[1].get(s), pct=True) for _, _, rows in runs])
     row("tasks run", [str(len(rows)) for _, _, rows in runs])
+    row("infra errors (http/timeout, after retries)",
+        [str(sum(1 for r in rows if r.get("infra_error") or r.get("finish") == "error" or (r.get("finish") or "").startswith("http_"))) for _, _, rows in runs])
     row("thinking tokens / task (median)", [fmt(med([r.get("reasoning_tokens") for r in rows]), 0) for _, _, rows in runs])
     row("wall time / task (median, s)", [fmt(med([r.get("elapsed") for r in rows]), 1) for _, _, rows in runs])
     row("decode tok/s in tasks (median)", [fmt(med([r.get("decode_tps") for r in rows]), 0) for _, _, rows in runs])
