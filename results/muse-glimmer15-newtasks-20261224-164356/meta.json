@@ -1,0 +1,37 @@
+{
+  "label": "muse-glimmer15-newtasks",
+  "model": "Muse-Glimmer-1.5-30B",
+  "base_url": "http://127.0.0.1:8081/v1",
+  "effort": "server default",
+  "preset": null,
+  "temperature": null,
+  "top_p": null,
+  "seed": null,
+  "notes": {
+    "pack": "Muse-Glimmer-1.5-30B-STQ-3.50bpw-Attn4.00",
+    "kv": "int8",
+    "ctx": "262144",
+    "engine": "basalt-6573bb1d2c"
+  },
+  "concurrency": 1,
+  "profile": "piyush",
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.10-6-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-24T16:43:56-0500",
+  "tasks": [
+    "code.rpn_eval",
+    "reasoning.coin_change",
+    "reasoning.grid_route",
+    "reasoning.recurrence"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "finished": "2026-12-24T16:44:59-0500"
+}
