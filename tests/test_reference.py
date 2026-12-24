@@ -16,7 +16,8 @@ for name in sorted(os.listdir(HERE)):
 SHELL = {
     "shell.top_ips": "jq -r 'select(.status>=400)|.request.remote_ip' access.log | sort | uniq -c | sort -k1,1nr -k2,2 | head -3 | awk '{print $1, $2}'",
     "shell.disk_hogs": None,  # pool varies by seed; filled below
-    "shell.env_diff": r"""norm(){ grep -v '^#' "$1" | grep -v '^$' | sort; }; join -t= -j1 <(norm old.env) <(norm new.env) | awk -F= '$2!=$3{print "~ "$1}'; comm -23 <(norm old.env|cut -d= -f1|sort) <(norm new.env|cut -d= -f1|sort) | sed 's/^/- /'; comm -13 <(norm old.env|cut -d= -f1|sort) <(norm new.env|cut -d= -f1|sort) | sed 's/^/+ /'""",
+    # awk + sort only: GNU join/comm semantics differ from uutils coreutils (ubuntu-26.04 CI), where join -j1 emits only identical lines
+    "shell.env_diff": r"""awk -F= 'FNR==NR { if ($0 ~ /^#/ || NF < 2) next; a[$1]=$2; next } { if ($0 ~ /^#/ || NF < 2) next; b[$1]=$2 } END { for (k in a) { if (k in b) { if (a[k] != b[k]) print "1 ~ " k } else print "2 - " k } for (k in b) if (!(k in a)) print "3 + " k }' old.env new.env | sort -k1,1n -k2,2 | cut -d' ' -f2-"""
 }
 for tid, script in SHELL.items():
     case = T[tid].build(rng_for(1, tid))
