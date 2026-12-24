@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rotating Heptagon Balls</title>
+<style>
+  html, body { margin:0; padding:0; background:#111827; overflow:hidden; height:100%; }
+  #wrap { display:flex; align-items:center; justify-content:center; height:100vh; }
+  canvas { display:block; background:#0f172a; box-shadow:0 0 40px rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="900" height="900"></canvas></div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  const W = 900, H = 900;
+  const cx = W / 2, cy = H / 2;
+  const R = 340;                 // circumradius, canvas pixels
+  const N_SIDES = 7;
+  const PERIOD = 4;              // seconds per revolution, clockwise
+  const OMEGA = (Math.PI * 2) / PERIOD; // positive: with y-down, increasing angle is clockwise visually
+  const GRAVITY = 950;           // px/s^2
+  const BALL_R = 19;             // same radius for all balls
+  const WALL_RESTITUTION = 0.88;
+  const BALL_RESTITUTION = 0.92;
+  const WALL_TANGENTIAL_KEEP = 0.985; // wall friction (lose a little energy)
+  const BALL_TANGENTIAL_KEEP = 0.995;
+
+  let angle = 0; // unwrapped, keeps counting past 2*pi
+
+  // Deterministic pseudo-random for initial jitter
+  let seed = 1234567;
+  function rnd() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  const balls = [];
+  for (let i = 0; i < 20; i++) {
+    const hue = Math.round((i * 360) / 20);
+    // Small spiral offset around the centre so they start essentially at the centre
+    // but do not all occupy exactly the same point.
+    const a = i * 2.399963; // golden angle
+    const d = 2 + i * 0.55;
+    balls.push({
+      id: i + 1,
+      x: cx + Math.cos(a) * d,
+      y: cy + Math.sin(a) * d,
+      vx: (rnd() - 0.5) * 30,
+      vy: 0,
+      r: BALL_R,
+      spin: rnd() * Math.PI * 2,
+      spinVel: (rnd() - 0.5) * 4,
+      color: `hsl(${hue}, 72%, 55%)`,
+      dark: `hsl(${hue}, 72%, 32%)`,
+      light: `hsl(${hue}, 85%, 72%)`
+    });
+  }
+
+  function vertices() {
+    const v = [];
+    for (let i = 0; i < N_SIDES; i++) {
+      const a = angle + (i * Math.PI * 2) / N_SIDES;
+      v.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R });
+    }
+    return v;
+  }
+
+  // Velocity of a point fixed in the rotating heptagon.
+  function wallPointVelocity(px, py) {
+    const rx = px - cx, ry = py - cy;
+    return { x: -OMEGA * ry, y: OMEGA * rx };
+  }
+
+  function resolveWall(ball, verts) {
+    for (let e = 0; e < N_SIDES; e++) {
+      const A = verts[e];
+      const B = verts[(e + 1) % N_SIDES];
+
+      // Closest point on segment AB to the ball centre.
+      const abx = B.x - A.x, aby = B.y - A.y;
+      const len2 = abx * abx + aby * aby;
+      let t = ((ball.x - A.x) * abx + (ball.y - A.y) * aby) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const qx = A.x + abx * t;
+      const qy = A.y + aby * t;
+
+      let dx = ball.x - qx;
+      let dy = ball.y - qy;
+      let dist = Math.hypot(dx, dy);
+
+      if (dist >= ball.r) continue;
+
+      // Direction from the wall (closest point) into the interior:
+      // when the ball is still inside, this points inward.
+      let nx, ny;
+      if (dist > 1e-9) {
+        nx = dx / dist; ny = dy / dist;
+      } else {
+        // Centre exactly on the wall: use the apothem direction inward.
+        const mx = (A.x + B.x) / 2 - cx, my = (A.y + B.y) / 2 - cy;
+        const ml = Math.hypot(mx, my) || 1;
+        nx = -mx / ml; ny = -my / ml;
+        dx = nx; dy = ny; dist = 0;
+      }
+
+      // Push the ball out of penetration along the inward normal.
+      ball.x = qx + nx * ball.r;
+      ball.y = qy + ny * ball.r;
+
+      const wp = wallPointVelocity(qx, qy);
+      let rvx = ball.vx - wp.x;
+      let rvy = ball.vy - wp.y;
+
+      const vn = rvx * nx + rvy * ny; // relative normal velocity (inward-positive)
+      if (vn < 0) {
+        // Reflect the normal component relative to the moving wall.
+        rvx -= (1 + WALL_RESTITUTION) * vn * nx;
+        rvy -= (1 + WALL_RESTITUTION) * vn * ny;
+
+        // Friction: damp the tangential relative velocity a little.
+        const tx = -ny, ty = nx;
+        const vt = rvx * tx + rvy * ty;
+        rvx -= (1 - WALL_TANGENTIAL_KEEP) * vt * tx;
+        rvy -= (1 - WALL_TANGENTIAL_KEEP) * vt * ty;
+
+        ball.vx = rvx + wp.x;
+        ball.vy = rvy + wp.y;
+
+        // Spin: tend toward rolling relative to the wall, plus a friction kick.
+        // Contact-point spin velocity is -spinVel * r along t for this normal.
+        const desiredSpin = -vt / ball.r;
+        ball.spinVel += (desiredSpin - ball.spinVel) * 0.35;
+      } else {
+        // Grazing contact: still apply a little wall friction / spin coupling.
+        const tx = -ny, ty = nx;
+        const vt = rvx * tx + rvy * ty;
+        const desiredSpin = -vt / ball.r;
+        ball.spinVel += (desiredSpin - ball.spinVel) * 0.08;
+      }
+    }
+  }
+
+  function resolveBallPair(a, b) {
+    let dx = b.x - a.x, dy = b.y - a.y;
+    let dist = Math.hypot(dx, dy);
+    const minDist = a.r + b.r;
+    if (dist >= minDist || dist < 1e-9) return;
+
+    const nx = dx / dist, ny = dy / dist;
+    const overlap = minDist - dist;
+    // Equal masses: separate equally.
+    a.x -= nx * overlap * 0.5; a.y -= ny * overlap * 0.5;
+    b.x += nx * overlap * 0.5; b.y += ny * overlap * 0.5;
+
+    const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      const j = -(1 + BALL_RESTITUTION) * vn / 2; // impulse per unit mass
+      a.vx -= j * nx; a.vy -= j * ny;
+      b.vx += j * nx; b.vy += j * ny;
+
+      // Tangential friction / spin exchange.
+      const tx = -ny, ty = nx;
+      const vt = rvx * tx + rvy * ty;
+      const frictionImpulse = 0.02 * vt;
+      a.vx -= frictionImpulse * tx * 0.5; a.vy -= frictionImpulse * ty * 0.5;
+      b.vx += frictionImpulse * tx * 0.5; b.vy += frictionImpulse * ty * 0.5;
+      a.spinVel += frictionImpulse / a.r * 0.5;
+      b.spinVel -= frictionImpulse / b.r * 0.5;
+    }
+  }
+
+  function stepPhysics(dt) {
+    angle += OMEGA * dt;
+    const verts = vertices();
+
+    for (const b of balls) {
+      b.vy += GRAVITY * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.spin += b.spinVel * dt;
+      // Very slight air drag on spin so it stays lively but not runaway.
+      b.spinVel *= (1 - 0.02 * dt);
+    }
+
+    // Iterate constraints so balls never escape, even at corners.
+    for (let iter = 0; iter < 4; iter++) {
+      for (const b of balls) resolveWall(b, verts);
+      for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+          resolveBallPair(balls[i], balls[j]);
+        }
+      }
+    }
+    // Final wall pass guarantees the reported positions are inside.
+    for (const b of balls) resolveWall(b, verts);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Background radial shading
+    const bg = ctx.createRadialGradient(cx, cy, 50, cx, cy, R * 1.3);
+    bg.addColorStop(0, '#1e293b');
+    bg.addColorStop(1, '#0b1120');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const verts = vertices();
+
+    // Heptagon
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x, verts[0].y);
+    for (let i = 1; i < verts.length; i++) ctx.lineTo(verts[i].x, verts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = '#334155';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.stroke();
+
+    // Vertices
+    for (const v of verts) {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#92400e'; ctx.stroke();
+    }
+
+    // Centre mark
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fill();
+
+    // Balls
+    for (const b of balls) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Body
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = b.dark;
+      ctx.stroke();
+
+      // Rotating contents: spokes + number, so spin is clearly visible.
+      ctx.save();
+      ctx.rotate(b.spin);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+        ctx.lineTo(Math.cos(a) * (b.r - 4), Math.sin(a) * (b.r - 4));
+        ctx.stroke();
+      }
+      // Small off-centre marker dot
+      ctx.beginPath();
+      ctx.arc(b.r - 7, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(String(b.id), 0, 1);
+      ctx.fillText(String(b.id), 0, 1);
+      ctx.restore();
+
+      // Highlight (does not rotate, for depth)
+      ctx.beginPath();
+      ctx.arc(-b.r * 0.35, -b.r * 0.4, b.r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    ctx.fillStyle = 'rgba(226,232,240,0.9)';
+    ctx.font = '16px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Rotating heptagon — 20 balls', 18, 30);
+    ctx.fillText('Period: 4 s clockwise', 18, 52);
+  }
+
+  // Fixed-step loop, physics written from scratch above.
+  const STEP = 1 / 240;
+  let last = performance.now();
+  let accumulator = 0;
+
+  function frame(now) {
+    let frameDt = (now - last) / 1000;
+    last = now;
+    if (frameDt > 0.05) frameDt = 0.05; // avoid spiral after a stall
+    if (frameDt < 0) frameDt = 0;
+    accumulator += frameDt;
+    let steps = 0;
+    while (accumulator >= STEP && steps < 200) {
+      stepPhysics(STEP);
+      accumulator -= STEP;
+      steps++;
+    }
+    if (steps >= 200) accumulator = 0;
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  window.__rig = () => ({
+    cx: cx,
+    cy: cy,
+    R: R,
+    angle: angle,
+    balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+  });
+})();
+</script>
+</body>
+</html>

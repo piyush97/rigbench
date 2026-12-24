@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Solar System</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; }
+</style>
+
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+// Scene and camera
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 28, 38);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.target.set(0, 0, 0);
+
+// Sun at the origin: emissive material
+const sunRadius = 3;
+const sunMaterial = new THREE.MeshStandardMaterial({
+  color: 0xffcc33,
+  emissive: 0xffaa00,
+  emissiveIntensity: 2.5,
+  roughness: 0.4,
+  metalness: 0.0
+});
+const sun = new THREE.Mesh(new THREE.SphereGeometry(sunRadius, 48, 32), sunMaterial);
+sun.position.set(0, 0, 0);
+sun.castShadow = false;
+sun.receiveShadow = false;
+scene.add(sun);
+
+// Glowing halo around the sun
+const glowMaterial = new THREE.MeshBasicMaterial({
+  color: 0xffaa00,
+  transparent: true,
+  opacity: 0.25,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+const glow = new THREE.Mesh(new THREE.SphereGeometry(sunRadius * 1.45, 32, 24), glowMaterial);
+glow.position.set(0, 0, 0);
+scene.add(glow);
+
+// PointLight at the origin that casts shadows
+const sunLight = new THREE.PointLight(0xffeebb, 2.0, 0, 0);
+sunLight.position.set(0, 0, 0);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 80;
+sunLight.shadow.camera.fov = 60;
+sunLight.shadow.bias = -0.005;
+scene.add(sunLight);
+
+// Ambient light for slight visibility in shadowed areas
+scene.add(new THREE.AmbientLight(0x222233, 1.0));
+
+// Planets in order from the inside out:
+// Jupiter, Saturn, Venus, Mercury
+const planetDefs = [
+  { name: 'Jupiter', radius: 9,  size: 1.6, color: 0xd8a56b, initialAngle: 0.3 },
+  { name: 'Saturn',  radius: 14, size: 1.3, color: 0xe3c98f, initialAngle: 2.2 },
+  { name: 'Venus',   radius: 19, size: 0.9, color: 0xe8c07a, initialAngle: 4.1 },
+  { name: 'Mercury', radius: 25, size: 0.6, color: 0xb8a89a, initialAngle: 5.4 }
+];
+
+const innerRadius = planetDefs[0].radius;
+const innerPeriod = 4; // seconds for the innermost planet
+
+const planets = planetDefs.map((def) => {
+  const period = innerPeriod * Math.pow(def.radius / innerRadius, 1.5); // Kepler's third law
+  const omega = (Math.PI * 2) / period;
+
+  const material = new THREE.MeshStandardMaterial({
+    color: def.color,
+    roughness: 0.85,
+    metalness: 0.05
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.size, 40, 28), material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  return {
+    name: def.name,
+    radius: def.radius,
+    size: def.size,
+    initialAngle: def.initialAngle,
+    period: period,
+    omega: omega,
+    mesh: mesh
+  };
+});
+
+// Saturn ring (second planet) — decorative, not counted as a planet
+const saturnRing = new THREE.Mesh(
+  new THREE.TorusGeometry(planetDefs[1].size * 1.7, 0.22, 12, 64),
+  new THREE.MeshStandardMaterial({ color: 0xcfb37e, roughness: 0.7, metalness: 0.1 })
+);
+saturnRing.rotation.x = Math.PI / 2.3;
+saturnRing.castShadow = true;
+saturnRing.receiveShadow = true;
+planets[1].mesh.add(saturnRing);
+
+// Moon orbiting the second planet (Saturn)
+const moonRadius = 2.6;
+const moonPeriod = 1.6;
+const moonOmega = (Math.PI * 2) / moonPeriod;
+const moonInitialAngle = 1.0;
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(0.35, 32, 24),
+  new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.9, metalness: 0.0 })
+);
+moon.castShadow = true;
+moon.receiveShadow = true;
+scene.add(moon);
+
+// Orbit rings in the XZ plane
+planetDefs.forEach((def) => {
+  const points = [];
+  const segments = 128;
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(a) * def.radius, 0, Math.sin(a) * def.radius));
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const material = new THREE.LineBasicMaterial({ color: 0x5577aa, transparent: true, opacity: 0.55 });
+  const ring = new THREE.LineLoop(geometry, material);
+  ring.position.y = 0;
+  scene.add(ring);
+});
+
+// Moon orbit ring (child of Saturn's position is handled by updating its position each frame)
+const moonOrbitPoints = [];
+for (let i = 0; i < 64; i++) {
+  const a = (i / 64) * Math.PI * 2;
+  moonOrbitPoints.push(new THREE.Vector3(Math.cos(a) * moonRadius, 0, Math.sin(a) * moonRadius));
+}
+const moonOrbitRing = new THREE.LineLoop(
+  new THREE.BufferGeometry().setFromPoints(moonOrbitPoints),
+  new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.4 })
+);
+scene.add(moonOrbitRing);
+
+// Starfield
+const starCount = 3000;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const r = 120 + Math.random() * 120;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+  starPositions[i * 3 + 1] = r * Math.cos(phi);
+  starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeometry = new THREE.BufferGeometry();
+starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starfield = new THREE.Points(
+  starGeometry,
+  new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.9 })
+);
+scene.add(starfield);
+
+// Expose the test rig
+const _v = new THREE.Vector3();
+window.__rig = () => {
+  sun.getWorldPosition(_v);
+  const sunPos = [_v.x, _v.y, _v.z];
+
+  const planetList = planets.map((p) => {
+    p.mesh.getWorldPosition(_v);
+    return { name: p.name, pos: [_v.x, _v.y, _v.z] };
+  });
+
+  moon.getWorldPosition(_v);
+  const moonPos = [_v.x, _v.y, _v.z];
+
+  return {
+    sun: sunPos,
+    planets: planetList,
+    moon: moonPos,
+    shadows: renderer.shadowMap.enabled,
+    triangles: renderer.info.render.triangles
+  };
+};
+
+// Animation using real elapsed time
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const elapsed = clock.getElapsedTime();
+
+  // Planets on circular XZ orbits, Kepler speeds
+  for (const p of planets) {
+    const angle = p.initialAngle + elapsed * p.omega;
+    p.mesh.position.set(Math.cos(angle) * p.radius, 0, Math.sin(angle) * p.radius);
+    p.mesh.rotation.y = elapsed * 0.5;
+  }
+
+  // Moon orbiting the second planet (Saturn)
+  const second = planets[1];
+  const moonAngle = moonInitialAngle + elapsed * moonOmega;
+  moon.position.set(
+    second.mesh.position.x + Math.cos(moonAngle) * moonRadius,
+    0,
+    second.mesh.position.z + Math.sin(moonAngle) * moonRadius
+  );
+  moonOrbitRing.position.copy(second.mesh.position);
+
+  sun.rotation.y = elapsed * 0.1;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
