@@ -99,7 +99,7 @@ python3 -m rigbench harness --harness pi,claude --model my-model-local --only ws
 python3 -m rigbench harness --regrade results/pi-my-model-*   # rescore saved runs after a grader change
 ```
 
-![The Harnesses tab: nine harnesses on Muse Glimmer 1.5 30B, all at 100%, ranked by median time per task from Pi at 9.3 s to Muse Code at 57.4 s](docs/img/harnesses.png)
+![The Harnesses tab: seven harnesses on Muse Glimmer 1.5 30B, all at 100% over seeds 1-3, ranked by median time per task from Pi-Bolt at 9.5 s to Muse Code at 46.3 s](docs/img/harnesses.png)
 
 Each attempt gets a fresh git repo with the task's files, and the harness works in it with its own tools. The `ws`
 tasks are a repo with failing tests, three planted bugs, a feature that has to keep old data working, a package-wide
@@ -202,6 +202,7 @@ The write-ups are in [`docs/`](docs/). Every run so far used an RTX 5070 Ti 16 G
 | 2026-12-19 | [Mistral 5 Nano Preview MXFP4 vs the Qwen4 models](docs/2026-12-19-mistral5-nano-vs-qwen.md) | Mistral is best so far (+5.1 to +5.7 pts, significant), led by creative and shell, but ~5x slower per task; a 64K output cap adds +3.2 pts on hard tasks (not significant) |
 | 2026-12-20 | Muse Glimmer 1.5 30B STQ 3.00bpw against the field | Second at 89.9%, 5.0 pts behind Mistral (significant, 95% interval +1.0 to +9.2). It scores 100% on shell, the best in the field, and on structured output, but 67% on long context, where the 160K and 300K tasks don't fit its 131K window |
 | 2026-12-20 | Nine agent harnesses on Muse Glimmer 1.5 30B, 8 workspace tasks, one seed | All nine solved every task, so the score doesn't rank them. Pi was fastest (9.3 s per task) and read the fewest prompt tokens (23K per task); Muse Code was slowest (57.4 s) with a 33K-token first request |
+| 2026-12-26 | Seven installed harnesses on Muse Glimmer 1.5 30B, 8 workspace tasks, seeds 1-3 (Pi-Bolt 1.7.3, Freehand 0.2.0) | All 100%, so again cost decides. Freehand is the best fit: fewest prompt tokens (25K per task, 1,224 first-prompt, 6 requests) and 10.5 s median; Pi-Bolt is fastest (9.5 s) but sends 59% more prompt tokens. Muse Code is the outlier at 46.3 s and 364K prompt tokens per task; Qwen and Hermes not installed |
 
 ## License
 
