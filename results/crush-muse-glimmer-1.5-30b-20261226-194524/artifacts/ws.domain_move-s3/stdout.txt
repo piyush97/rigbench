@@ -1,0 +1,5 @@
+Moving photo service to pics.example.net — updating proxy, DNS, and app config, then restarting each.- Caddy (`ct/111-caddy/etc/caddy/Caddyfile`): `photos.home.example.com` → `pics.example.net`; restarted `caddy.service`
+- Pi-hole (`ct/105-pihole/etc/pihole/custom.list`): DNS entry updated to `pics.example.net`; restarted `pihole-FTL.service`
+- Immich (`ct/140-immich/opt/immich/.env`): `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL` updated; restarted `immich-server.service`
+
+All three services verified active.

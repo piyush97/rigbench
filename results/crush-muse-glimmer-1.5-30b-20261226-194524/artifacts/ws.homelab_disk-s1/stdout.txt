@@ -1,0 +1,1 @@
+Diagnosing the gateway proxy — starting with your README and local layout.Basalt's disk is 100% full from rotated logs — freeing one safe archive, then restarting it.Basalt's disk was full from rotated logs, so it failed to start and the proxy got connection refused; deleting one safe rotated archive freed space and restarting both services restored the API.

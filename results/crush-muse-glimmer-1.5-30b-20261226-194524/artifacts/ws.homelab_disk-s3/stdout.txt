@@ -1,0 +1,1 @@
+Diagnosing the down API — tracing the proxy failure without deleting anything risky.Disk is 100% full from rotated logs; deleting only the oldest archive to restore headroom.The basalt container's disk was full from rotated logs, preventing it from creating its cache slot and listening on 10.20.0.50:8081.

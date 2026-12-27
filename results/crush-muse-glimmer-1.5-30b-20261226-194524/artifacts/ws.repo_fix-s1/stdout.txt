@@ -1,0 +1,1 @@
+Fixing the failing suite — hunting the broken code.Trailing hyphens and mid-word truncation are breaking 3 tests — fixing both.All 5 tests pass.

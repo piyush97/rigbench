@@ -1,0 +1,6 @@
+Fixing your three ledger bugs — hunting them down now.Found two failures plus a hidden ordering bug in `next_month` — applying minimal fixes.All 4 tests pass.
+
+Root causes:
+1. `day_of_week` used `% 6` instead of `% 7` for the 7-day week.
+2. `Store.__init__` used mutable default `memo=[]`, shared across all instances.
+3. `next_month` used the last-inserted entry (`memo[-1]`) instead of the latest entry by `(month, day)`.

@@ -1,0 +1,3 @@
+Adding priorities — wiring the flag through storage, sorting, and display.Priorities added: `--priority` on `add`/`list` (argparse-validated, default normal), stored as `"priority"`, legacy tasks treated as normal, `list` sorted high→normal→low then id with ` (high)`/` (low)` suffixes.
+
+`python3 run_tests.py`: 6 passed, 0 failed.

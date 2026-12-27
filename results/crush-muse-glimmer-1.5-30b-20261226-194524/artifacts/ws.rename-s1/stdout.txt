@@ -1,0 +1,1 @@
+Renaming `calc_total` to `order_total` with a deprecated alias — first mapping every use.Found all callers; now renaming the definition and updating imports, exports, tests, and README while adding the warning alias.Renamed to `order_total` everywhere; `calc_total` retained as deprecated alias emitting `DeprecationWarning`. Tests pass (3 passed).

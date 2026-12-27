@@ -1,0 +1,2 @@
+Renaming `calc_total` to `order_total` with a deprecated alias — first mapping every occurrence.Found the definition in `pricing.py` and callers in `cart`, `invoice`, and `api`. Renaming those and adding the warning alias.Renamed `calc_total` to `order_total` everywhere; `calc_total` remains importable from `shop` as a `DeprecationWarning`-emitting alias.
+`python3 run_tests.py`: 4 passed, 0 failed.

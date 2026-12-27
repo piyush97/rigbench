@@ -1,0 +1,1 @@
+Diagnosing the down API — checking homelab docs first.The basalt container's disk was full from rotated logs, so basalt failed to write its cache and exited, leaving the proxy with connection refused until one oldest rotated log was deleted and basalt was restarted.
