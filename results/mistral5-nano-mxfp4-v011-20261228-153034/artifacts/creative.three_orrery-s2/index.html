@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kepler Orrery</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02030a;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02030a);
+
+    const camera = new THREE.PerspectiveCamera(
+      50,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      500
+    );
+    camera.position.set(24, 20, 30);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0, 0);
+    controls.minDistance = 8;
+    controls.maxDistance = 100;
+    controls.update();
+
+    scene.add(new THREE.AmbientLight(0x334466, 0.35));
+
+    // The sun is emissive and also illuminates the scene with a shadow-casting light.
+    const SUN_RADIUS = 2.2;
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(SUN_RADIUS, 48, 32),
+      new THREE.MeshStandardMaterial({
+        color: 0xffd166,
+        emissive: 0xff8c00,
+        emissiveIntensity: 2.5,
+        roughness: 0.4
+      })
+    );
+    sun.name = 'Sun';
+    sun.position.set(0, 0, 0);
+    sun.castShadow = false;
+    sun.receiveShadow = false;
+    scene.add(sun);
+
+    // A simple self-contained additive shell makes the emissive sun appear to glow.
+    const sunGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(SUN_RADIUS * 1.45, 32, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xff9d00,
+        transparent: true,
+        opacity: 0.12,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.BackSide
+      })
+    );
+    scene.add(sunGlow);
+
+    const sunLight = new THREE.PointLight(0xfff1c4, 4, 0, 0);
+    sunLight.name = 'SunLight';
+    sunLight.position.set(0, 0, 0);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 0.1;
+    sunLight.shadow.camera.far = 80;
+    sunLight.shadow.camera.updateProjectionMatrix();
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Starfield distributed on a large spherical shell.
+    const starCount = 1800;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const u = Math.random() * 2 - 1;
+      const theta = Math.random() * Math.PI * 2;
+      const radius = 70 + Math.random() * 100;
+      const ringRadius = Math.sqrt(1 - u * u);
+      const offset = i * 3;
+      starPositions[offset] = radius * ringRadius * Math.cos(theta);
+      starPositions[offset + 1] = radius * u;
+      starPositions[offset + 2] = radius * ringRadius * Math.sin(theta);
+    }
+
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(starPositions, 3)
+    );
+    const stars = new THREE.Points(
+      starGeometry,
+      new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.55,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false
+      })
+    );
+    stars.name = 'Starfield';
+    scene.add(stars);
+
+    function makeOrbitRing(radius, color, opacity = 0.35, segments = 192) {
+      const points = [];
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        points.push(
+          new THREE.Vector3(
+            Math.cos(angle) * radius,
+            0,
+            Math.sin(angle) * radius
+          )
+        );
+      }
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false
+      });
+      return new THREE.LineLoop(geometry, material);
+    }
+
+    // The requested inside-out order is Jupiter, Mercury, Mars, Earth.
+    const planetSpecs = [
+      { name: 'Jupiter', orbitRadius: 6,  size: 0.90, color: 0xd9a066, phase: 0.0 },
+      { name: 'Mercury', orbitRadius: 10, size: 0.42, color: 0xaaa9a4, phase: 1.7 },
+      { name: 'Mars',    orbitRadius: 14, size: 0.55, color: 0xc65b32, phase: 3.6 },
+      { name: 'Earth',   orbitRadius: 18, size: 0.52, color: 0x3b82f6, phase: 5.1 }
+    ];
+
+    const BASE_RADIUS = planetSpecs[0].orbitRadius;
+    const BASE_PERIOD = 4;
+    const TWO_PI = Math.PI * 2;
+
+    const planets = planetSpecs.map((spec) => {
+      const group = new THREE.Group();
+      group.name = spec.name;
+
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(spec.size, 32, 24),
+        new THREE.MeshStandardMaterial({
+          color: spec.color,
+          roughness: 0.7,
+          metalness: 0.05
+        })
+      );
+      mesh.name = `${spec.name}Mesh`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      scene.add(group);
+
+      scene.add(makeOrbitRing(spec.orbitRadius, spec.color, 0.28));
+
+      // Kepler's third law: T = 4 * (r / r_innermost)^1.5 seconds.
+      const period = BASE_PERIOD * Math.pow(
+        spec.orbitRadius / BASE_RADIUS,
+        1.5
+      );
+
+      return {
+        ...spec,
+        group,
+        mesh,
+        period
+      };
+    });
+
+    // The second planet, Mercury, receives a moon.
+    const mercury = planets[1];
+    const MOON_ORBIT_RADIUS = 1.25;
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 24, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xcccccc,
+        roughness: 0.9
+      })
+    );
+    moon.name = 'Moon';
+    moon.castShadow = true;
+    moon.receiveShadow = true;
+    mercury.group.add(moon);
+    mercury.group.add(
+      makeOrbitRing(MOON_ORBIT_RADIUS, 0x888888, 0.35, 64)
+    );
+
+    const clock = new THREE.Clock();
+
+    function updateScene(elapsed) {
+      for (const planet of planets) {
+        const angle = planet.phase + (elapsed / planet.period) * TWO_PI;
+        planet.group.position.set(
+          Math.cos(angle) * planet.orbitRadius,
+          0,
+          Math.sin(angle) * planet.orbitRadius
+        );
+      }
+
+      const moonAngle = 0.4 + (elapsed / 1.6) * TWO_PI;
+      moon.position.set(
+        Math.cos(moonAngle) * MOON_ORBIT_RADIUS,
+        0,
+        Math.sin(moonAngle) * MOON_ORBIT_RADIUS
+      );
+    }
+
+    updateScene(0);
+    controls.update();
+    renderer.render(scene, camera);
+
+    const worldPosition = (object) =>
+      object.getWorldPosition(new THREE.Vector3()).toArray();
+
+    window.__rig = () => {
+      scene.updateMatrixWorld(true);
+      return {
+        sun: worldPosition(sun),
+        planets: planets.map((planet) => ({
+          name: planet.name,
+          pos: worldPosition(planet.group)
+        })),
+        moon: worldPosition(moon),
+        shadows: renderer.shadowMap.enabled,
+        triangles: renderer.info.render.triangles
+      };
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+      updateScene(elapsed);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>

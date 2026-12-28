@@ -1,0 +1,154 @@
+<html>
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<script>
+window.__rig = () => {
+  const svg = document.querySelector('svg');
+  const ids = [
+    'bicycle', 'front-wheel', 'back-wheel', 'pelican',
+    'beak', 'pouch', 'wing', 'legs'
+  ];
+  const result = {};
+
+  for (const id of ids) {
+    const b = document.getElementById(id).getBBox();
+    result[id] = { x: b.x, y: b.y, w: b.width, h: b.height };
+  }
+
+  result.elements = svg.querySelectorAll(
+    'path, rect, circle, ellipse, line, polyline, polygon'
+  ).length;
+
+  return result;
+};
+</script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-labelledby="title">
+  <title id="title">A pelican riding a bicycle, side view</title>
+
+  <rect width="800" height="600" fill="#f7fbff"/>
+  <rect y="532" width="800" height="68" fill="#e8f3e8"/>
+  <line x1="0" y1="532" x2="800" y2="532" stroke="#b7d4b0" stroke-width="3"/>
+
+  <g id="bicycle">
+    <g id="back-wheel">
+      <circle cx="220" cy="430" r="90" fill="none" stroke="#1f2937" stroke-width="8"/>
+      <circle cx="220" cy="430" r="78" fill="none" stroke="#94a3b8" stroke-width="3"/>
+      <g stroke="#94a3b8" stroke-width="2">
+        <line x1="220" y1="430" x2="294" y2="430"/>
+        <line x1="220" y1="430" x2="284.06" y2="467"/>
+        <line x1="220" y1="430" x2="257" y2="494.08"/>
+        <line x1="220" y1="430" x2="220" y2="504"/>
+        <line x1="220" y1="430" x2="183" y2="494.08"/>
+        <line x1="220" y1="430" x2="155.94" y2="467"/>
+        <line x1="220" y1="430" x2="146" y2="430"/>
+        <line x1="220" y1="430" x2="155.94" y2="393"/>
+        <line x1="220" y1="430" x2="183" y2="365.92"/>
+        <line x1="220" y1="430" x2="220" y2="356"/>
+        <line x1="220" y1="430" x2="257" y2="365.92"/>
+        <line x1="220" y1="430" x2="284.06" y2="393"/>
+      </g>
+      <circle cx="220" cy="430" r="10" fill="#334155"/>
+    </g>
+
+    <g id="front-wheel">
+      <circle cx="580" cy="430" r="90" fill="none" stroke="#1f2937" stroke-width="8"/>
+      <circle cx="580" cy="430" r="78" fill="none" stroke="#94a3b8" stroke-width="3"/>
+      <g stroke="#94a3b8" stroke-width="2">
+        <line x1="580" y1="430" x2="654" y2="430"/>
+        <line x1="580" y1="430" x2="644.06" y2="467"/>
+        <line x1="580" y1="430" x2="617" y2="494.08"/>
+        <line x1="580" y1="430" x2="580" y2="504"/>
+        <line x1="580" y1="430" x2="543" y2="494.08"/>
+        <line x1="580" y1="430" x2="515.94" y2="467"/>
+        <line x1="580" y1="430" x2="506" y2="430"/>
+        <line x1="580" y1="430" x2="515.94" y2="393"/>
+        <line x1="580" y1="430" x2="543" y2="365.92"/>
+        <line x1="580" y1="430" x2="580" y2="356"/>
+        <line x1="580" y1="430" x2="617" y2="365.92"/>
+        <line x1="580" y1="430" x2="644.06" y2="393"/>
+      </g>
+      <circle cx="580" cy="430" r="10" fill="#334155"/>
+    </g>
+
+    <path d="M220 430 L320 310 L390 420 Z
+             M320 310 L510 295 L540 360 L390 420
+             M540 360 L580 430"
+          fill="none" stroke="#2563eb" stroke-width="10"
+          stroke-linecap="round" stroke-linejoin="round"/>
+
+    <path d="M220 414 L390 394 M220 446 L390 446"
+          fill="none" stroke="#64748b" stroke-width="3"/>
+    <circle cx="220" cy="430" r="16" fill="none" stroke="#64748b" stroke-width="3"/>
+    <circle cx="390" cy="420" r="26" fill="#f8fafc" stroke="#334155" stroke-width="4"/>
+
+    <line x1="320" y1="310" x2="320" y2="292" stroke="#334155" stroke-width="8"/>
+    <path d="M285 292 Q320 280 355 292 L350 300 L290 300 Z" fill="#334155"/>
+
+    <path d="M510 295 L495 265 L532 258 L548 264"
+          fill="none" stroke="#334155" stroke-width="8"
+          stroke-linecap="round" stroke-linejoin="round"/>
+
+    <path d="M390 420 L345 390 M390 420 L435 450"
+          fill="none" stroke="#334155" stroke-width="8" stroke-linecap="round"/>
+    <line x1="323" y1="390" x2="367" y2="390" stroke="#334155" stroke-width="8" stroke-linecap="round"/>
+    <line x1="413" y1="450" x2="457" y2="450" stroke="#334155" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="390" cy="420" r="7" fill="#334155"/>
+  </g>
+
+  <g id="pelican">
+    <g id="legs">
+      <path d="M345 270 C330 310 334 350 345 382"
+            fill="none" stroke="#c2410c" stroke-width="10" stroke-linecap="round"/>
+      <path d="M337 374 L352 374 L352 384 L365 384 Q370 390 360 390
+               L330 390 Q326 384 334 382 Z" fill="#c2410c"/>
+
+      <path d="M380 270 C395 320 420 375 435 440"
+            fill="none" stroke="#f97316" stroke-width="11" stroke-linecap="round"/>
+      <path d="M427 432 L442 432 L442 442 L455 442 Q462 448 452 450
+               L420 450 Q416 444 424 442 Z" fill="#f97316"/>
+    </g>
+
+    <path d="M260 205 L205 176 Q225 220 260 236 Z"
+          fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+
+    <ellipse cx="350" cy="220" rx="105" ry="72"
+             fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+
+    <path d="M385 200 C390 155 405 120 430 105 L465 145
+             C445 165 440 190 438 220 L390 240 Z"
+          fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+
+    <circle cx="445" cy="125" r="42" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+
+    <g id="wing">
+      <path d="M295 183 C330 158 395 165 420 205
+               C410 246 362 270 310 254 C282 244 272 209 295 183 Z"
+            fill="#dbeafe" stroke="#94a3b8" stroke-width="2"/>
+      <path d="M305 220 C340 232 375 228 400 210
+               M320 242 C350 246 375 238 390 225"
+            fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <g id="pouch">
+      <path d="M483 143 L670 154 C650 197 603 229 550 225
+               C510 222 485 190 483 143 Z"
+            fill="#fbbf24" stroke="#d97706" stroke-width="2"/>
+      <path d="M510 174 C540 195 585 202 625 183"
+            fill="none" stroke="#fde68a" stroke-width="4" stroke-linecap="round"/>
+    </g>
+
+    <g id="beak">
+      <path d="M475 108 C535 108 615 122 674 144 Q682 148 674 155
+               L487 145 C475 143 466 122 475 108 Z"
+            fill="#f59e0b" stroke="#c2410c" stroke-width="2"/>
+      <path d="M490 132 C550 130 615 139 660 150"
+            fill="none" stroke="#fdba74" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <circle cx="455" cy="110" r="7" fill="#1f2937"/>
+    <circle cx="457" cy="107" r="2" fill="#ffffff"/>
+  </g>
+</svg>
+</body>
+</html>

@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotating Heptagon Balls</title>
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0b1020;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const TAU = Math.PI * 2;
+  const SIDES = 7;
+  const OMEGA = TAU / 4;       // One clockwise revolution every four seconds.
+  const DT = 1 / 240;          // Fixed physics step.
+  const WALL_RESTITUTION = 0.78;
+  const BALL_RESTITUTION = 0.86;
+
+  let W = 0, H = 0;
+  let cx = 0, cy = 0, R = 0, r = 14;
+  let angle = 0;               // Deliberately unwrapped.
+  let balls = [];
+  let accumulator = 0;
+  let last = performance.now();
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function makeGeometry() {
+    const vertices = [];
+    for (let k = 0; k < SIDES; k++) {
+      const a = angle + k * TAU / SIDES;
+      vertices.push({
+        x: cx + R * Math.cos(a),
+        y: cy + R * Math.sin(a)
+      });
+    }
+
+    const edges = [];
+    for (let k = 0; k < SIDES; k++) {
+      const a = vertices[k];
+      const b = vertices[(k + 1) % SIDES];
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+
+      // The polygon is convex and its centre is inside, so this is the
+      // inward unit normal of the edge.
+      let nx = cx - mx;
+      let ny = cy - my;
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl;
+      ny /= nl;
+
+      edges.push({
+        ax: a.x,
+        ay: a.y,
+        ex, ey,
+        len2: ex * ex + ey * ey,
+        nx, ny
+      });
+    }
+    return { vertices, edges };
+  }
+
+  function initBalls() {
+    // A compact, non-overlapping cluster centred on the heptagon. This avoids
+    // a pathological all-at-one-point initial overlap while still dropping
+    // the whole set from the centre.
+    const placements = [{ x: cx, y: cy }];
+
+    for (let k = 0; k < 6; k++) {
+      const a = k * TAU / 6 + 0.18;
+      const rr = 2 * r + 2;
+      placements.push({
+        x: cx + rr * Math.cos(a),
+        y: cy + rr * Math.sin(a)
+      });
+    }
+
+    for (let k = 0; k < 13; k++) {
+      const a = k * TAU / 13 - 0.12;
+      const rr = 4.6 * r + 3;
+      placements.push({
+        x: cx + rr * Math.cos(a),
+        y: cy + rr * Math.sin(a)
+      });
+    }
+
+    balls = placements.map((p, i) => ({
+      x: p.x,
+      y: p.y,
+      vx: Math.sin(i * 12.9898) * 10,
+      vy: Math.cos(i * 78.233) * 6,
+      r,
+      rot: i * 0.41,
+      spin: (i % 2 === 0 ? 1 : -1) * (3 + (i % 5) * 0.65),
+      num: i + 1,
+      color: `hsl(${i * 18}, 82%, 48%)`
+    }));
+  }
+
+  // Project a ball centre back into the intersection of all seven inward
+  // half-planes, keeping a small clearance beyond the ball radius.
+  function containBall(b, geom) {
+    const need = b.r + 0.03;
+
+    for (let pass = 0; pass < 48; pass++) {
+      let worstPush = 0;
+
+      for (const e of geom.edges) {
+        const d = (b.x - e.ax) * e.nx + (b.y - e.ay) * e.ny;
+        if (d < need) {
+          const push = need - d;
+          b.x += e.nx * push;
+          b.y += e.ny * push;
+          worstPush = Math.max(worstPush, push);
+        }
+      }
+
+      if (worstPush < 0.0005) return;
+    }
+
+    // The centre is always a safe fallback for the supported canvas sizes.
+    b.x = cx;
+    b.y = cy;
+  }
+
+  function solveWalls(geom) {
+    for (const b of balls) {
+      for (const e of geom.edges) {
+        const d = (b.x - e.ax) * e.nx + (b.y - e.ay) * e.ny;
+        if (d >= b.r) continue;
+
+        // Closest point on the finite wall segment, used to evaluate the
+        // rotating wall's velocity at the actual contact point.
+        let t = ((b.x - e.ax) * e.ex + (b.y - e.ay) * e.ey) / e.len2;
+        t = clamp(t, 0, 1);
+        const qx = e.ax + e.ex * t - cx;
+        const qy = e.ay + e.ey * t - cy;
+
+        const penetration = b.r - d + 0.001;
+        b.x += e.nx * penetration;
+        b.y += e.ny * penetration;
+
+        // For canvas coordinates, increasing angle is clockwise.
+        const vwx = -OMEGA * qy;
+        const vwy =  OMEGA * qx;
+
+        const rvx = b.vx - vwx;
+        const rvy = b.vy - vwy;
+        const vn = rvx * e.nx + rvy * e.ny;
+
+        // Negative normal velocity means approach relative to the wall.
+        if (vn < 0) {
+          const j = -(1 + WALL_RESTITUTION) * vn;
+          b.vx += j * e.nx;
+          b.vy += j * e.ny;
+
+          // Coulomb-style tangential friction against the moving wall.
+          const tx = -e.ny;
+          const ty = e.nx;
+          const ut = rvx * tx + rvy * ty;
+          const maxTangent = 0.18 * j;
+          const jt = clamp(-ut, -maxTangent, maxTangent);
+
+          b.vx += jt * tx;
+          b.vy += jt * ty;
+        }
+      }
+    }
+  }
+
+  function solvePairs() {
+    for (let i = 0; i < balls.length; i++) {
+      const a = balls[i];
+
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const minDist = a.r + b.r;
+        const dist2 = dx * dx + dy * dy;
+
+        if (dist2 >= minDist * minDist) continue;
+
+        let dist = Math.sqrt(dist2);
+        let nx, ny;
+
+        if (dist < 1e-8) {
+          const fallbackAngle = i * 2.399963 + j * 0.731;
+          nx = Math.cos(fallbackAngle);
+          ny = Math.sin(fallbackAngle);
+          dist = 0;
+        } else {
+          nx = dx / dist;
+          ny = dy / dist;
+        }
+
+        const overlap = minDist - dist;
+        const correction = Math.max(overlap - 0.001, 0) * 0.5;
+
+        // Equal masses.
+        a.x -= nx * correction;
+        a.y -= ny * correction;
+        b.x += nx * correction;
+        b.y += ny * correction;
+
+        const rvx = b.vx - a.vx;
+        const rvy = b.vy - a.vy;
+        const vn = rvx * nx + rvy * ny;
+
+        if (vn < 0) {
+          const impulse = -(1 + BALL_RESTITUTION) * vn * 0.5;
+
+          a.vx -= impulse * nx;
+          a.vy -= impulse * ny;
+          b.vx += impulse * nx;
+          b.vy += impulse * ny;
+
+          const tx = -ny;
+          const ty = nx;
+          const vt = rvx * tx + rvy * ty;
+          const maxTangent = 0.08 * impulse;
+          const jt = clamp(-0.5 * vt, -maxTangent, maxTangent);
+
+          a.vx -= jt * tx;
+          a.vy -= jt * ty;
+          b.vx += jt * tx;
+          b.vy += jt * ty;
+        }
+      }
+    }
+  }
+
+  function step(dt) {
+    angle += OMEGA * dt;
+    const geom = makeGeometry();
+
+    const gravity = Math.max(420, Math.min(900, R * 2.4));
+    const drag = Math.exp(-0.035 * dt);
+    const maxSpeed = Math.max(900, Math.min(1800, R * 6));
+
+    for (const b of balls) {
+      b.vy += gravity * dt;
+      b.vx *= drag;
+      b.vy *= drag;
+
+      const speed = Math.hypot(b.vx, b.vy);
+      if (speed > maxSpeed) {
+        b.vx *= maxSpeed / speed;
+        b.vy *= maxSpeed / speed;
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.rot += b.spin * dt;
+    }
+
+    // Alternating pair and wall solves handles clusters and vertices.
+    for (let iteration = 0; iteration < 4; iteration++) {
+      solvePairs();
+      solveWalls(geom);
+    }
+
+    // This is the final positional operation in every step, so every state
+    // visible to rendering or window.__rig is contained by the heptagon.
+    for (const b of balls) containBall(b, geom);
+  }
+
+  function render() {
+    const geom = makeGeometry();
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0b1020';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.beginPath();
+    ctx.moveTo(geom.vertices[0].x, geom.vertices[0].y);
+    for (let k = 1; k < geom.vertices.length; k++) {
+      ctx.lineTo(geom.vertices[k].x, geom.vertices[k].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.045)';
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, R * 0.012);
+    ctx.strokeStyle = '#dbeafe';
+    ctx.stroke();
+
+    for (const b of balls) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, b.r * 0.12);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r * 0.78, 0, TAU);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.stroke();
+
+      // Both the number and this marker rotate with the ball.
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${Math.max(9, b.r * 0.88)}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(b.num), 0, 0.5);
+
+      ctx.beginPath();
+      ctx.moveTo(0, -b.r * 0.78);
+      ctx.lineTo(0, -b.r * 0.48);
+      ctx.lineWidth = Math.max(1.2, b.r * 0.09);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  function setupCanvas() {
+    const oldCx = cx;
+    const oldCy = cy;
+    const oldR = R;
+
+    W = Math.max(320, Math.floor(window.innerWidth || 800));
+    H = Math.max(320, Math.floor(window.innerHeight || 600));
+    canvas.width = W;
+    canvas.height = H;
+
+    cx = W * 0.5;
+    cy = H * 0.5;
+    R = Math.min(W, H) * 0.43;
+    r = Math.max(7, Math.min(16, R * 0.052));
+
+    if (!balls.length) {
+      initBalls();
+    } else if (oldR > 0) {
+      const scale = R / oldR;
+      for (const b of balls) {
+        b.x = cx + (b.x - oldCx) * scale;
+        b.y = cy + (b.y - oldCy) * scale;
+        b.vx *= scale;
+        b.vy *= scale;
+        b.r = r;
+      }
+
+      const geom = makeGeometry();
+      for (const b of balls) containBall(b, geom);
+    }
+  }
+
+  function frame(now) {
+    let elapsed = (now - last) / 1000;
+    last = now;
+
+    if (!Number.isFinite(elapsed) || elapsed < 0) elapsed = 0;
+    elapsed = Math.min(elapsed, 0.25);
+    accumulator += elapsed;
+
+    let steps = 0;
+    while (accumulator >= DT && steps < 60) {
+      step(DT);
+      accumulator -= DT;
+      steps++;
+    }
+    if (steps === 60) accumulator = 0;
+
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  setupCanvas();
+  window.addEventListener('resize', setupCanvas);
+
+  window.__rig = () => ({
+    cx,
+    cy,
+    R,
+    angle,
+    balls: balls.map(b => ({ x: b.x, y: b.y, r: b.r }))
+  });
+
+  render();
+  last = performance.now();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

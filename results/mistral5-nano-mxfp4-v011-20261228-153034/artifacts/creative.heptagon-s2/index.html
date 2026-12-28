@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script type="importmap">{"imports": {"three": "/three/build/three.module.js", "three/addons/": "/three/addons/"}}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotating Heptagon Balls</title>
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #080d18;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+
+  const TAU = Math.PI * 2;
+  const SIDES = 7;
+  const OMEGA = TAU / 4; // Clockwise in canvas coordinates: one turn per 4 seconds.
+  const COS_HALF_ANGLE = Math.cos(Math.PI / SIDES);
+
+  const WALL_RESTITUTION = 0.82;
+  const BALL_RESTITUTION = 0.90;
+  const WALL_FRICTION = 0.12;
+  const BALL_FRICTION = 0.08;
+  const MAX_SUBSTEP = 1 / 240;
+
+  let cx = 0;
+  let cy = 0;
+  let R = 0;
+  let r = 12;
+  let angle = 0;
+  let balls = [];
+
+  function makeEdges(vertices) {
+    const edges = [];
+    for (let i = 0; i < vertices.length; i++) {
+      const a = vertices[i];
+      const b = vertices[(i + 1) % vertices.length];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      edges.push({
+        ax: a.x,
+        ay: a.y,
+        dx,
+        dy,
+        len2: dx * dx + dy * dy,
+        // Vertices run clockwise on screen, so this is the outward normal.
+        nx: dy / len,
+        ny: -dx / len
+      });
+    }
+    return edges;
+  }
+
+  function buildGeometry(a) {
+    const vertices = [];
+    const innerVertices = [];
+
+    // The centre of a ball must remain inside this slightly smaller heptagon
+    // so that the entire ball, including its radius, stays inside the walls.
+    const innerR = R - (r + 0.05) / COS_HALF_ANGLE;
+
+    for (let i = 0; i < SIDES; i++) {
+      const vertexAngle = a + i * TAU / SIDES;
+      const c = Math.cos(vertexAngle);
+      const s = Math.sin(vertexAngle);
+      vertices.push({ x: cx + R * c, y: cy + R * s });
+      innerVertices.push({ x: cx + innerR * c, y: cy + innerR * s });
+    }
+
+    return {
+      vertices,
+      edges: makeEdges(vertices),
+      innerEdges: makeEdges(innerVertices)
+    };
+  }
+
+  // Exact projection onto the convex inner heptagon. This is a final hard
+  // containment constraint, independent of collision-response convergence.
+  function containBall(ball, geometry) {
+    let outside = false;
+
+    for (const edge of geometry.innerEdges) {
+      const signedDistance =
+        (ball.x - edge.ax) * edge.nx +
+        (ball.y - edge.ay) * edge.ny;
+      if (signedDistance > 1e-8) {
+        outside = true;
+        break;
+      }
+    }
+
+    if (!outside) return;
+
+    let bestDistance = Infinity;
+    let bestX = ball.x;
+    let bestY = ball.y;
+
+    for (const edge of geometry.innerEdges) {
+      let t =
+        ((ball.x - edge.ax) * edge.dx +
+         (ball.y - edge.ay) * edge.dy) / edge.len2;
+      t = Math.max(0, Math.min(1, t));
+
+      const x = edge.ax + t * edge.dx;
+      const y = edge.ay + t * edge.dy;
+      const dx = ball.x - x;
+      const dy = ball.y - y;
+      const distance2 = dx * dx + dy * dy;
+
+      if (distance2 < bestDistance) {
+        bestDistance = distance2;
+        bestX = x;
+        bestY = y;
+      }
+    }
+
+    ball.x = bestX;
+    ball.y = bestY;
+
+    // Move a tiny amount toward the interior to avoid numerical boundary drift.
+    const dx = ball.x - cx;
+    const dy = ball.y - cy;
+    const d = Math.hypot(dx, dy);
+    if (d > 1e-9) {
+      ball.x -= dx / d * 1e-4;
+      ball.y -= dy / d * 1e-4;
+    }
+  }
+
+  function separatePair(a, b) {
+    const minimumDistance = a.r + b.r;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const distance2 = dx * dx + dy * dy;
+
+    if (distance2 >= minimumDistance * minimumDistance) return;
+
+    let nx;
+    let ny;
+    let overlap;
+
+    if (distance2 < 1e-12) {
+      const phi = a.id * 2.399963 + b.id * 0.91;
+      nx = Math.cos(phi);
+      ny = Math.sin(phi);
+      overlap = minimumDistance;
+    } else {
+      const distance = Math.sqrt(distance2);
+      nx = dx / distance;
+      ny = dy / distance;
+      overlap = minimumDistance - distance;
+    }
+
+    const push = overlap * 0.5;
+    a.x -= nx * push;
+    a.y -= ny * push;
+    b.x += nx * push;
+    b.y += ny * push;
+  }
+
+  function clampSpin(ball) {
+    ball.spin = Math.max(-40, Math.min(40, ball.spin));
+  }
+
+  function collidePair(a, b) {
+    const minimumDistance = a.r + b.r;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const distance2 = dx * dx + dy * dy;
+
+    if (distance2 >= minimumDistance * minimumDistance) return;
+
+    let nx;
+    let ny;
+    let overlap;
+
+    if (distance2 < 1e-12) {
+      const phi = a.id * 2.399963 + b.id * 0.91;
+      nx = Math.cos(phi);
+      ny = Math.sin(phi);
+      overlap = minimumDistance;
+    } else {
+      const distance = Math.sqrt(distance2);
+      nx = dx / distance;
+      ny = dy / distance;
+      overlap = minimumDistance - distance;
+    }
+
+    const relativeVx = b.vx - a.vx;
+    const relativeVy = b.vy - a.vy;
+    const normalVelocity = relativeVx * nx + relativeVy * ny;
+
+    if (normalVelocity < 0) {
+      // Equal masses and equal radii.
+      const impulse = -(1 + BALL_RESTITUTION) * normalVelocity / 2;
+      a.vx -= impulse * nx;
+      a.vy -= impulse * ny;
+      b.vx += impulse * nx;
+      b.vy += impulse * ny;
+
+      const tx = -ny;
+      const ty = nx;
+      const tangentVelocity =
+        (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
+
+      // Include the rotational surface velocities at the contact points.
+      const contactTangentVelocity =
+        tangentVelocity - a.spin * a.r - b.spin * b.r;
+      const tangentialImpulse =
+        -BALL_FRICTION * contactTangentVelocity / 6;
+
+      a.vx -= tangentialImpulse * tx;
+      a.vy -= tangentialImpulse * ty;
+      b.vx += tangentialImpulse * tx;
+      b.vy += tangentialImpulse * ty;
+
+      a.spin -= 2 * tangentialImpulse / a.r;
+      b.spin -= 2 * tangentialImpulse / b.r;
+      clampSpin(a);
+      clampSpin(b);
+    }
+
+    const push = overlap * 0.5;
+    a.x -= nx * push;
+    a.y -= ny * push;
+    b.x += nx * push;
+    b.y += ny * push;
+  }
+
+  function collideWalls(ball, geometry) {
+    for (const edge of geometry.edges) {
+      const signedDistance =
+        (ball.x - edge.ax) * edge.nx +
+        (ball.y - edge.ay) * edge.ny;
+      const penetration = signedDistance + ball.r;
+
+      if (penetration <= 0) continue;
+
+      let t =
+        ((ball.x - edge.ax) * edge.dx +
+         (ball.y - edge.ay) * edge.dy) / edge.len2;
+      t = Math.max(0, Math.min(1, t));
+
+      const contactX = edge.ax + t * edge.dx;
+      const contactY = edge.ay + t * edge.dy;
+      const relativeX = contactX - cx;
+      const relativeY = contactY - cy;
+
+      // Velocity of the rotating wall at the contact point.
+      const wallVx = -OMEGA * relativeY;
+      const wallVy = OMEGA * relativeX;
+
+      let relativeVx = ball.vx - wallVx;
+      let relativeVy = ball.vy - wallVy;
+      const normalVelocity =
+        relativeVx * edge.nx + relativeVy * edge.ny;
+
+      if (normalVelocity > 0) {
+        const impulse = (1 + WALL_RESTITUTION) * normalVelocity;
+        ball.vx -= impulse * edge.nx;
+        ball.vy -= impulse * edge.ny;
+
+        const tx = -edge.ny;
+        const ty = edge.nx;
+
+        relativeVx = ball.vx - wallVx;
+        relativeVy = ball.vy - wallVy;
+
+        const contactTangentVelocity =
+          relativeVx * tx + relativeVy * ty + ball.spin * ball.r;
+        const tangentialImpulse =
+          -WALL_FRICTION * contactTangentVelocity / 3;
+
+        ball.vx += tangentialImpulse * tx;
+        ball.vy += tangentialImpulse * ty;
+        ball.spin += 2 * tangentialImpulse / ball.r;
+        clampSpin(ball);
+      }
+
+      // Positional correction; the exact convex projection is applied below.
+      ball.x -= edge.nx * penetration;
+      ball.y -= edge.ny * penetration;
+    }
+  }
+
+  function initBalls() {
+    balls = [];
+    const geometry = buildGeometry(angle);
+
+    for (let i = 0; i < 16; i++) {
+      const hue = i * 360 / 16;
+      const phi = i * 2.399963229728653;
+
+      balls.push({
+        id: i + 1,
+        x: cx + Math.cos(phi) * r * 0.05,
+        y: cy + Math.sin(phi) * r * 0.05,
+        vx: 0,
+        vy: 0,
+        r,
+        orientation: Math.random() * TAU,
+        spin: (Math.random() - 0.5) * 10,
+        color: `hsl(${hue}, 74%, 55%)`,
+        stroke: `hsl(${hue}, 70%, 32%)`
+      });
+    }
+
+    // Relax only the initial overlap. The balls therefore start as a compact
+    // cluster at the centre rather than exploding apart on the first frame.
+    for (let iteration = 0; iteration < 350; iteration++) {
+      for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+          separatePair(balls[i], balls[j]);
+        }
+      }
+      for (const ball of balls) containBall(ball, geometry);
+    }
+
+    for (const ball of balls) {
+      ball.vx = (Math.random() - 0.5) * 35;
+      ball.vy = (Math.random() - 0.5) * 20;
+    }
+  }
+
+  function resize() {
+    const oldCx = cx;
+    const oldCy = cy;
+    const oldR = R;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    cx = width / 2;
+    cy = height / 2;
+    R = Math.min(width, height) * 0.44;
+
+    let newRadius = Math.min(16, Math.max(6, R * 0.05));
+    newRadius = Math.min(newRadius, R * 0.2);
+
+    if (balls.length === 0 || oldR <= 0) {
+      r = newRadius;
+      initBalls();
+      return;
+    }
+
+    const scale = R / oldR;
+    r = newRadius;
+
+    for (const ball of balls) {
+      ball.x = cx + (ball.x - oldCx) * scale;
+      ball.y = cy + (ball.y - oldCy) * scale;
+      ball.vx *= scale;
+      ball.vy *= scale;
+      ball.r = r;
+    }
+
+    const geometry = buildGeometry(angle);
+    for (let iteration = 0; iteration < 120; iteration++) {
+      for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+          separatePair(balls[i], balls[j]);
+        }
+      }
+      for (const ball of balls) containBall(ball, geometry);
+    }
+  }
+
+  function step(dt) {
+    angle += OMEGA * dt;
+    const geometry = buildGeometry(angle);
+
+    // Account for wall rotation before integrating this substep.
+    for (const ball of balls) containBall(ball, geometry);
+
+    const gravity = 1050 * (R / 300);
+    const linearDrag = Math.exp(-0.02 * dt);
+    const spinDrag = Math.exp(-0.08 * dt);
+
+    for (const ball of balls) {
+      ball.vy += gravity * dt;
+      ball.vx *= linearDrag;
+      ball.vy *= linearDrag;
+
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      ball.orientation += ball.spin * dt;
+      ball.spin *= spinDrag;
+    }
+
+    // Iterative simultaneous contacts: ball-ball impulses, moving-wall
+    // impulses, positional separation, and hard containment.
+    for (let iteration = 0; iteration < 8; iteration++) {
+      for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+          collidePair(balls[i], balls[j]);
+        }
+      }
+
+      for (const ball of balls) {
+        collideWalls(ball, geometry);
+        containBall(ball, geometry);
+      }
+    }
+
+    for (const ball of balls) containBall(ball, geometry);
+  }
+
+  function render() {
+    ctx.fillStyle = '#080d18';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const geometry = buildGeometry(angle);
+    const vertices = geometry.vertices;
+
+    ctx.beginPath();
+    ctx.moveTo(vertices[0].x, vertices[0].y);
+    for (let i = 1; i < vertices.length; i++) {
+      ctx.lineTo(vertices[i].x, vertices[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#111b2e';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#9db4d2';
+    ctx.stroke();
+
+    for (const ball of balls) {
+      ctx.save();
+      ctx.translate(ball.x, ball.y);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.r, 0, TAU);
+      ctx.fillStyle = ball.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = ball.stroke;
+      ctx.stroke();
+
+      // Rotate the number and a small radial marker with the ball.
+      ctx.rotate(ball.orientation);
+
+      ctx.beginPath();
+      ctx.arc(ball.r * 0.58, 0, Math.max(1, ball.r * 0.09), 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fill();
+
+      const fontSize = Math.max(7, ball.r * 0.88);
+      ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.strokeText(String(ball.id), 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(ball.id), 0, 0);
+
+      ctx.restore();
+    }
+  }
+
+  window.__rig = () => ({
+    cx,
+    cy,
+    R,
+    angle,
+    balls: balls.map(ball => ({ x: ball.x, y: ball.y, r: ball.r }))
+  });
+
+  let lastTime = performance.now();
+
+  function frame(now) {
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+
+    // Avoid a large catch-up burst after a suspended tab.
+    dt = Math.max(0, Math.min(dt, 0.25));
+
+    if (dt > 0) {
+      const substeps = Math.max(1, Math.ceil(dt / MAX_SUBSTEP));
+      const substep = dt / substeps;
+      for (let i = 0; i < substeps; i++) step(substep);
+    }
+
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
