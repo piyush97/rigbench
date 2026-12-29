@@ -241,8 +241,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .hn-h { padding: 10px 4px 0; }
 .hn-model { margin-block-start: 6px; }
 .hn-rank { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.4fr); }
-.hn-score { font-size: 12.5px; font-weight: 700; color: var(--ink-2); text-align: end; min-inline-size: 4ch; }
+.hn-score { font-size: 12.5px; font-weight: 700; color: var(--ink-2); text-align: end; min-inline-size: 5.5ch; }
 .hn-score.full { color: var(--good); }
+.hn-score.bad { color: var(--bad); }
+.rp-val.muted { color: var(--ink-3); font-weight: 500; }
+.rp-cell.muted { color: var(--ink-3); background: var(--surface); border: 1px dashed var(--rule); }
 /* the first --p of the bar was served from cache, drawn lighter */
 .rp-fill.split {
   background: linear-gradient(to right, color-mix(in oklab, var(--c) 42%, var(--surface)) calc(var(--p) * 100%), var(--c) 0);

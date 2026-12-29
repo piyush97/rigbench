@@ -22,6 +22,9 @@ missing = {(r["task"], r["seed"]) for run in data["runs"] for r in run["rows"]
            if r["task"] in data["tasks"] and f"{r['task']}|{r['seed']}" not in prompts}
 check(not missing, f"a prompt for every task and seed ({len(missing)} missing)")
 check(all(len(p) < 6200 for p in prompts.values()), "prompts are cut to size")
-check(all(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), s))
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+check(all(os.path.exists(os.path.join(root, s))
           for run in data["runs"] for s in run["shots"].values()), "screenshot paths exist")
+check(all(os.path.exists(os.path.join(root, p))
+          for run in data["runs"] for files in run["files"].values() for p in files.values()), "harness artifact paths exist")
 sys.exit(1 if bad else 0)

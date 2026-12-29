@@ -35,7 +35,7 @@ jobs:
             mkdir -p "_site/$d"
             cp "$d/meta.json" "$d/results.jsonl" "_site/$d"
             if [ -d "$d/artifacts" ]; then
-              (cd "$d" && find artifacts -name 'shot-*.png' -exec cp --parents {} "$GITHUB_WORKSPACE/_site/$d" \;)
+              (cd "$d" && find artifacts \( -name 'shot-*.png' -o -name 'workspace.diff' -o -name 'stdout.txt' -o -name 'stderr.txt' -o -name 'requests.json' \) -exec cp --parents {} "$GITHUB_WORKSPACE/_site/$d" \;)
             fi
           done
           printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=dashboard/"><title>rigbench</title><a href="dashboard/">rigbench dashboard</a>\n' > _site/index.html

@@ -20,7 +20,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 
 let DATA, RUNS, BY_ID;
 const VIEW_KEY = "rigbench-view";
-const state = { page: "report", selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false,
+const state = { page: "report", harnessModel: null, selected: [], base: null, mode: "score", show: "all", suite: "", hard: false, q: "", apply: false,
   view: { suites: "chart", speed: "chart" }, xMetric: "wall", distMetric: "elapsed", ctx: true };
 const sortState = new Map([["tasks", { key: "task", dir: "ascending" }]]); // table id -> { key, dir }; task ids group by suite
 const fullRows = new Map();           // run id -> Promise<rows with answers>
@@ -122,6 +122,7 @@ function readHash() {
   // links from before the report view existed carry runs= and should land on the comparison
   state.page = p.get("view") === "compare" || (!p.has("view") && p.has("runs")) ? "compare"
     : p.get("view") === "harness" && RUNS.some(isHarness) ? "harness" : "report";
+  state.harnessModel = p.get("model") || state.harnessModel;
   const sel = (p.get("runs") || "").split(",").filter((id) => BY_ID.has(id));
   if (sel.length) {
     state.selected = sel.slice(0, MAX_RUNS);
@@ -131,7 +132,10 @@ function readHash() {
   return false;
 }
 function writeHash() {
-  const p = new URLSearchParams({ view: state.page, runs: state.selected.join(","), base: state.base || "" });
+  const p = new URLSearchParams({ view: state.page });
+  if (state.page === "harness" && state.harnessModel) p.set("model", state.harnessModel);
+  p.set("runs", state.selected.join(","));
+  p.set("base", state.base || "");
   if (dlgCtx && $("#attempt").open) p.set("attempt", `${dlgCtx.runId}|${dlgCtx.task}|${dlgCtx.seed}`);
   history.replaceState(null, "", "#" + p.toString());
 }
@@ -672,18 +676,19 @@ function loadPrompts() {
   return promptsP;
 }
 let dlgCtx = null;
-async function openAttempt(runId, task, seed) {
+async function openAttempt(runId, task, seed, peerIds = null) {
   const dlg = $("#attempt");
   const run = BY_ID.get(runId);
   const info = DATA.tasks[task] || { title: task, suite: task.split(".")[0], tags: [] };
   const slim = run.rows.filter((r) => r.task === task).sort((a, b) => a.seed - b.seed);
   seed ??= (slim.find((r) => (r.score ?? 0) < 1) || slim[0])?.seed;
-  dlgCtx = { runId, task, seed };
+  dlgCtx = { runId, task, seed, peerIds };
   queueMicrotask(writeHash);
 
-  const others = orderedSelection().filter((id) => BY_ID.get(id).rows.some((r) => r.task === task));
+  const candidates = peerIds?.length ? peerIds : orderedSelection();
+  const others = [...new Set([runId, ...candidates])].filter((id) => BY_ID.get(id)?.rows.some((r) => r.task === task));
   const runPick = others.length > 1
-    ? h("select", { "aria-label": "Run", class: "run-pick", onchange: (e) => openAttempt(e.target.value, task, seed) },
+    ? h("select", { "aria-label": "Run", class: "run-pick", onchange: (e) => openAttempt(e.target.value, task, seed, peerIds) },
         others.map((id) => h("option", { value: id, selected: id === runId }, label(BY_ID.get(id)))))
     : label(run);
   $("#attempt-run").replaceChildren(runPick);
@@ -692,11 +697,11 @@ async function openAttempt(runId, task, seed) {
 
   const tabs = $("#seed-tabs");
   tabs.replaceChildren(...slim.map((r) => h("button", { type: "button", role: "tab", "aria-selected": String(r.seed === seed),
-    tabindex: r.seed === seed ? "0" : "-1", onclick: () => openAttempt(runId, task, r.seed),
+    tabindex: r.seed === seed ? "0" : "-1", onclick: () => openAttempt(runId, task, r.seed, peerIds),
     onkeydown: (e) => {
       const i = slim.findIndex((x) => x.seed === r.seed);
       const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null;
-      if (j != null && slim[j]) { e.preventDefault(); openAttempt(runId, task, slim[j].seed).then(() => tabs.children[j]?.focus()); }
+      if (j != null && slim[j]) { e.preventDefault(); openAttempt(runId, task, slim[j].seed, peerIds).then(() => tabs.children[j]?.focus()); }
     } },
     `Seed ${r.seed}`, h("span", { class: "muted" }, pct0.format(r.score ?? 0)))));
 
@@ -881,7 +886,11 @@ function reportApi() {
     applied: state.apply, openCompare };
 }
 function harnessApi() {
-  return { DATA, runs: RUNS.filter(isHarness), rowsOf, mean, median, openAttempt, openCompare, rerender: render };
+  return {
+    DATA, runs: RUNS.filter(isHarness), model: state.harnessModel,
+    setModel: (m) => { state.harnessModel = m; writeHash(); render(); },
+    rowsOf, mean, median, openAttempt, openCompare, rerender: render,
+  };
 }
 // jump from the report into the comparison: the given runs (plus the leader, as baseline) and a task filter
 function openCompare(ids, filter = {}, { leader: withLeader = true } = {}) {
@@ -980,7 +989,7 @@ async function main() {
   wireSorting($("#tasks"));
   updateVerdictCount();
   $("#attempt").addEventListener("close", () => { dlgCtx = null; writeHash(); });
-  addEventListener("hashchange", () => { if (readHash()) { renderRunList(); render(); } });
+  addEventListener("hashchange", () => { readHash(); renderRunList(); render(); });
   const deep = new URLSearchParams(location.hash.slice(1)).get("attempt");
   update();
   if (deep) {

@@ -91,6 +91,12 @@ function analyse(api) {
       seeds: [...new Set(rows.map((r) => r.seed))].length,
     };
   }).sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  const maxSeeds = Math.max(1, ...R.map((r) => r.seeds));
+  for (const r of R) {
+    r.wallPerAttempt = r.rows.length ? r.wall / r.rows.length : r.wall;
+    r.tokensPerAttempt = r.rows.length ? r.tokens / r.rows.length : r.tokens;
+    if (r.seeds < maxSeeds) r.config.push(`${r.seeds} seed${r.seeds === 1 ? "" : "s"}`);
+  }
 
   // runs that would read the same get their engine build to tell them apart
   const sig = (r) => `${r.name}|${r.quant}|${r.config.join(",")}`;
@@ -129,7 +135,10 @@ function analyse(api) {
 function headline(api, A) {
   const { DATA } = api;
   const nTasks = new Set(A.R.flatMap((r) => [...r.taskScore.keys()])).size;
-  const seeds = Math.max(...A.R.map((r) => r.seeds));
+  const minSeeds = Math.min(...A.R.map((r) => r.seeds)), maxSeeds = Math.max(...A.R.map((r) => r.seeds));
+  const seedTxt = minSeeds === maxSeeds
+    ? `${maxSeeds} seeded variant${maxSeeds === 1 ? "" : "s"} each`
+    : `up to ${maxSeeds} seeded variants each`;
   const m = A.R[0]?.meta.machine || {};
   const [gpu, mib] = (m.gpu || "").split(",").map((x) => x.trim());
   const vram = mib && /MiB/.test(mib) ? `${Math.round(parseInt(mib) / 1024)} GB` : "";
@@ -137,7 +146,7 @@ function headline(api, A) {
   return h("header", { class: "rp-head" },
     h("h1", {}, rig ? `Which local model should run on the ${rig}?` : "Which local model should run on this rig?"),
     h("p", {}, `${A.R.length} runs of ${A.groups.length} model${A.groups.length === 1 ? "" : "s"} on ${nTasks} tasks from real work, ` +
-      `${seeds} seeded variant${seeds === 1 ? "" : "s"} each: ${listJoin(A.suites.map((s) => suiteName(s).toLowerCase()))}.`),
+      `${seedTxt}: ${listJoin(A.suites.map((s) => suiteName(s).toLowerCase()))}.`),
     h("p", {}, "Every answer is graded by code: hidden tests, simulated environments, exact answers. No LLM judge." +
       (api.applied ? " Your own verdicts replace the grader's where you overrode it." : "")));
 }
@@ -152,9 +161,9 @@ function heroAndRanking(api, A) {
     const p = api.paired(top.rows, second.rows);
     const gap = top.total - second.total;
     const noise = p && p.lo <= 0 && p.hi >= 0;
-    const speed = second.wall && top.wall ? second.wall / top.wall : null;
-    const speedTxt = speed == null ? "" : speed >= 1.15 ? `, ${num1.format(speed)}× slower on this setup`
-      : speed <= 1 / 1.15 ? `, ${num1.format(1 / speed)}× faster on this setup` : ", about as fast";
+    const speed = second.medElapsed && top.medElapsed ? second.medElapsed / top.medElapsed : null;
+    const speedTxt = speed == null ? "" : speed >= 1.15 ? `, ${num1.format(speed)}× slower per task`
+      : speed <= 1 / 1.15 ? `, ${num1.format(1 / speed)}× faster per task` : ", about as fast per task";
     hero.append(h("hr"),
       h("p", { class: "rp-mid" }, pct1.format(second.total)),
       h("p", { class: "rp-who small" }, sw(second.color),
@@ -218,8 +227,8 @@ function modelCards(api, A) {
   const others = (g) => A.groups.filter((x) => x !== g);
   const fieldMed = Object.fromEntries(A.suites.map((s) => [s, median(A.groups.map((g) => g.best.suite[s]))]));
   const fieldBest = Object.fromEntries(A.suites.map((s) => [s, Math.max(...A.R.map((r) => r.suite[s] ?? 0))]));
-  const fastestWall = Math.min(...A.groups.map((g) => Math.min(...g.runs.map((r) => r.wall))));
-  const slowestWall = Math.max(...A.groups.map((g) => Math.max(...g.runs.map((r) => r.wall))));
+  const fastestWall = Math.min(...A.groups.map((g) => Math.min(...g.runs.map((r) => r.wallPerAttempt))));
+  const slowestWall = Math.max(...A.groups.map((g) => Math.max(...g.runs.map((r) => r.wallPerAttempt))));
   const fieldMedElapsed = median(A.R.map((r) => r.medElapsed));
   const bestDecode = Math.max(...A.R.map((r) => r.medDecode ?? 0));
   const bestHard = Math.max(...A.R.map((r) => r.hard ?? 0));
@@ -236,7 +245,8 @@ function modelCards(api, A) {
     if (b.hard != null && b.hard >= bestHard - 0.0005 && A.groups.length > 1) good.push(`Top hard-tier score (${pct0.format(b.hard)})`);
     const unique = [...g.taskBest].filter(([t, s]) => s >= 1 && others(g).every((o) => (o.taskBest.get(t) ?? 0) < 1)).map(([t]) => t);
     if (unique.length && A.groups.length > 1) good.push(`Only model to fully solve ${titles(unique)}`);
-    if (Math.min(...g.runs.map((r) => r.wall)) <= fastestWall && A.groups.length > 1) good.push(`Fastest through the full set: ${dur(Math.min(...g.runs.map((r) => r.wall)))}`);
+    const gFast = g.runs.reduce((a, r) => (r.wallPerAttempt < a.wallPerAttempt ? r : a), g.runs[0]);
+    if (gFast.wallPerAttempt <= fastestWall + 1e-6 && A.groups.length > 1) good.push(`Fastest throughput: ${num1.format(gFast.wallPerAttempt)} s/attempt (${dur(gFast.wall)} over ${gFast.rows.length})`);
     else if (b.medDecode && b.medDecode >= bestDecode && A.groups.length > 1) good.push(`Fastest decode in tasks: ${int.format(b.medDecode)} tok/s median`);
 
     const weak = A.suites.filter((s) => (b.suite[s] ?? 1) - fieldMed[s] <= -0.05)
@@ -249,7 +259,8 @@ function modelCards(api, A) {
     if (trunc) bad.push(`${trunc} of ${att} attempts hit the output limit before answering`);
     const flaky = [...b.byTask.values()].filter((rs) => rs.length > 1 && Math.max(...rs.map((r) => r.score)) >= 1 && Math.min(...rs.map((r) => r.score)) <= 0.5).length;
     if (flaky >= 4) bad.push(`Inconsistent across seeds: ${flaky} tasks pass on one variant and fail another`);
-    if (Math.max(...g.runs.map((r) => r.wall)) >= slowestWall && A.groups.length > 1) bad.push(`Slowest through the full set: ${dur(Math.max(...g.runs.map((r) => r.wall)))}`);
+    const gSlow = g.runs.reduce((a, r) => (r.wallPerAttempt > a.wallPerAttempt ? r : a), g.runs[0]);
+    if (gSlow.wallPerAttempt >= slowestWall - 1e-6 && A.groups.length > 1) bad.push(`Slowest throughput: ${num1.format(gSlow.wallPerAttempt)} s/attempt (${dur(gSlow.wall)} over ${gSlow.rows.length})`);
     else if (b.medElapsed && fieldMedElapsed && b.medElapsed >= 2 * fieldMedElapsed) bad.push(`Slow: median ${num1.format(b.medElapsed)} s per task, ${num1.format(b.medElapsed / fieldMedElapsed)}× the field`);
     if (g.runs.length > 1) {
       const lo = Math.min(...g.runs.map((r) => r.total)), hi = Math.max(...g.runs.map((r) => r.total));
@@ -268,21 +279,21 @@ function modelCards(api, A) {
 }
 
 function costCharts(api, A) {
-  const n = A.R[0]?.rows.length ?? 0;
-  const chart = (id, title, sub, val, fmt) => {
+  const chart = (id, title, sub, val, fmt, tip) => {
     const max = Math.max(...A.R.map(val));
     return h("figure", { class: "rp-card", "aria-labelledby": id },
       h("h2", { id }, title), h("p", { class: "rp-sub" }, sub),
       h("ol", { class: "rp-bars small" }, A.R.map((r) => h("li", { style: { "--c": r.color }, tabindex: "0",
-          "data-tip": `${r.name}${r.sub ? ` · ${r.sub}` : ""}\n${title}: ${fmt(val(r), r)}` },
+          "data-tip": `${r.name}${r.sub ? ` · ${r.sub}` : ""}\n${title}: ${fmt(val(r), r)}${tip ? `\n${tip(r)}` : ""}` },
         h("span", { class: "rp-name" }, h("b", {}, r.name), r.sub ? h("span", {}, ` · ${r.sub}`) : null),
         h("span", { class: "rp-track" }, h("span", { class: "rp-fill", style: { "--v": max ? val(r) / max : 0 } }),
           h("span", { class: "rp-val" }, fmt(val(r), r)))))));
   };
   return h("section", { class: "rp-duo", "aria-label": "Cost" },
-    chart("rp-tok", "Output tokens", `Completion tokens across all ${n} attempts, thinking included.`, (r) => r.tokens, (v) => int.format(v)),
-    chart("rp-time", "Total test time", "Wall clock for the whole run, with requests in flight at once (×).", (r) => r.wall,
-      (v, r) => `${dur(v)} · ${r.conc}×`));
+    chart("rp-tok", "Output tokens per attempt", "Mean completion tokens per attempt, thinking included (normalized across seed counts).",
+      (r) => r.tokensPerAttempt, (v) => int.format(v), (r) => `${int.format(r.tokens)} total across ${r.rows.length} attempts`),
+    chart("rp-time", "Wall time per attempt", "Mean wall clock per attempt at each run's concurrency (×).",
+      (r) => r.wallPerAttempt, (v, r) => `${num1.format(v)} s · ${r.conc}×`, (r) => `${dur(r.wall)} total across ${r.rows.length} attempts`));
 }
 
 function modelsTested(api, A) {
