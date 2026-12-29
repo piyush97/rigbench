@@ -1,0 +1,4 @@
+Restarting Pi-hole, Caddy, and Immich so each loads its updated configuration.- **Caddy:** Changed the proxy hostname to `pics.example.net` in `ct/111-caddy/etc/caddy/Caddyfile`.
+- **Pi-hole:** Updated the DNS record in `ct/105-pihole/etc/pihole/custom.list`.
+- **Immich:** Updated `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL` in `ct/140-immich/opt/immich/.env`.
+- Restarted Pi-hole, Caddy, and Immich; all are **active (running)**.

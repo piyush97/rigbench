@@ -1,0 +1,1 @@
+[claude-code:unrecognized_model] {"model":"Mistral-5-Nano","query_source":"sdk"}

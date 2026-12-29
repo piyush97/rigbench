@@ -1,0 +1,6 @@
+The failures are trailing hyphens and truncation through a word; I’ll fix normalization, trimming, and boundary-aware truncation in `slugify.py`.I’m updating only `slugify.py`: strip separator edges, preserve complete words when truncating, and handle zero or negative length limits.The focused boundary checks pass, and the diff contains only the `slugify.py` fix. I’m doing the final full-suite run now.Fixed `slugify.py` to:
+- Trim leading/trailing hyphens.
+- Truncate at word boundaries.
+- Handle non-positive `max_len` values.
+
+Validation: `python3 run_tests.py` — **5 passed, 0 failed**.

@@ -1,0 +1,3 @@
+Updated `slugify.py` to trim hyphens and truncate at word boundaries.
+
+`python3 run_tests.py`: **5 passed, 0 failed**.

@@ -1,0 +1,48 @@
+{
+  "label": "crush-Mistral-5-Nano",
+  "model": "Mistral-5-Nano",
+  "base_url": "http://127.0.0.1:8081",
+  "effort": "harness default",
+  "notes": {
+    "harness": "crush",
+    "engine": "basalt-18fa5d9d34",
+    "pack": "Mistral-5-Nano-Preview-MXFP4",
+    "kv": "int8",
+    "slots": "2",
+    "ctx": "327680",
+    "vision": "off",
+    "expert-cache": "auto",
+    "pi": "pi-bolt-jit"
+  },
+  "concurrency": 1,
+  "context": 327680,
+  "isolated": true,
+  "kind": "harness",
+  "harness": "crush",
+  "harness_title": "Crush",
+  "harness_version": "crush version v1.2.1",
+  "wire": "openai-chat",
+  "machine": {
+    "host": "piyushmehta",
+    "os": "Linux-7.3.11-1-omarchy-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti, 16303 MiB, 620.85.02",
+    "ram_gib": 62.2
+  },
+  "started": "2026-12-28T18:48:05-0500",
+  "tasks": [
+    "ws.repo_fix",
+    "ws.repo_debug",
+    "ws.feature_add",
+    "ws.rename",
+    "ws.log_hunt",
+    "ws.homelab_proxy",
+    "ws.homelab_disk",
+    "ws.domain_move"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "finished": "2026-12-28T19:04:46-0500"
+}

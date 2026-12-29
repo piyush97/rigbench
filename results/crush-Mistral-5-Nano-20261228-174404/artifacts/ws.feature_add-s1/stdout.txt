@@ -1,0 +1,3 @@
+I’ll run the existing suite first, then implement the smallest compatible change.The CLI will default missing priorities to `normal` without rewriting legacy files.I’m adding coverage for persistence, ordering, filtering, legacy data, and invalid choices.I’ll verify the real `python3 -m todo` entry point and review the final diff.Implemented priority support for `add` and `list`, including legacy-task fallback, sorting, suffixes, filtering, and argparse validation.
+
+Added tests in `tests/test_todo.py`. `python3 run_tests.py`: **6 passed, 0 failed**. Verified via `python3 -m todo`.

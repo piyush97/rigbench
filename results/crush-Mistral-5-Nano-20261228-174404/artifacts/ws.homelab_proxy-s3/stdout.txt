@@ -1,0 +1,1 @@
+Restarting only Caddy now that its configuration passes validation.The `jelly.example.com` block was missing its closing `}`, causing Caddy to fail parsing the entire configuration and take down all three sites. I added the brace without changing any upstreams, restarted only Caddy, and verified it is active and serving all three sites.

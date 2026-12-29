@@ -1,0 +1,6 @@
+The CLI now supports priority parsing, storage, sorting, and filtering; I’m adding coverage for legacy files, ordering, and invalid values.Priority tests pass. I’m checking the final diff and rerunning the complete suite.All checks pass: 4 tests, with no diff whitespace errors.Implemented priority support for `add` and `list`, including:
+- `--priority high|normal|low` with argparse validation and `normal` default.
+- Legacy task normalization, priority ordering/filtering, and output suffixes.
+- Tests for storage, ordering, filtering, legacy files, and invalid values.
+
+`python3 run_tests.py`: **4 passed, 0 failed**.

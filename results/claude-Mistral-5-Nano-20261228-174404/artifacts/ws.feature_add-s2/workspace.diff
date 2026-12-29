@@ -1,0 +1,158 @@
+ tests/test_todo.py | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ todo/cli.py        | 22 +++++++++++++++---
+ todo/store.py      |  7 ++++--
+ 3 files changed, 90 insertions(+), 5 deletions(-)
+
+diff --git c/tests/test_todo.py i/tests/test_todo.py
+index 537c497..ac4d1c3 100644
+--- c/tests/test_todo.py
++++ i/tests/test_todo.py
+@@ -1,6 +1,8 @@
+ import io
++import json
+ import os
+ import tempfile
++from contextlib import redirect_stderr
+ 
+ from todo.cli import main
+ 
+@@ -18,3 +20,67 @@ def test_add_list_done():
+         run(p, "add", "Call bank")
+         run(p, "done", "1")
+         assert run(p, "list")[1] == "[x] 1 Buy milk\n[ ] 2 Call bank\n"
++
++
++def test_priority_add_list_and_filter():
++    with tempfile.TemporaryDirectory() as d:
++        p = os.path.join(d, "t.json")
++        run(p, "add", "Normal")
++        run(p, "add", "High", "--priority", "high")
++        run(p, "add", "Low", "--priority", "low")
++        run(p, "add", "Another high", "--priority", "high")
++
++        with open(p) as f:
++            tasks = json.load(f)
++        assert [t["priority"] for t in tasks] == ["normal", "high", "low", "high"]
++
++        assert run(p, "list")[1] == (
++            "[ ] 2 High (high)\n"
++            "[ ] 4 Another high (high)\n"
++            "[ ] 1 Normal\n"
++            "[ ] 3 Low (low)\n"
++        )
++        assert run(p, "list", "--priority", "high")[1] == (
++            "[ ] 2 High (high)\n[ ] 4 Another high (high)\n"
++        )
++        assert run(p, "list", "--priority", "normal")[1] == "[ ] 1 Normal\n"
++        assert run(p, "list", "--priority", "low")[1] == "[ ] 3 Low (low)\n"
++
++
++def test_legacy_tasks_are_normal_priority():
++    with tempfile.TemporaryDirectory() as d:
++        p = os.path.join(d, "t.json")
++        tasks = [
++            {"id": 3, "title": "Legacy later", "done": False},
++            {"id": 1, "title": "Legacy earlier", "done": True},
++            {"id": 2, "title": "Low", "done": False, "priority": "low"},
++            {"id": 4, "title": "High", "done": False, "priority": "high"},
++        ]
++        with open(p, "w") as f:
++            json.dump(tasks, f)
++
++        assert run(p, "list")[1] == (
++            "[ ] 4 High (high)\n"
++            "[x] 1 Legacy earlier\n"
++            "[ ] 3 Legacy later\n"
++            "[ ] 2 Low (low)\n"
++        )
++
++        run(p, "add", "New")
++        with open(p) as f:
++            saved_tasks = json.load(f)
++        assert all("priority" in t for t in saved_tasks)
++        assert [t["priority"] for t in saved_tasks[:2]] == ["normal", "normal"]
++
++
++def test_invalid_priority_is_argparse_error():
++    with tempfile.TemporaryDirectory() as d:
++        p = os.path.join(d, "t.json")
++        with redirect_stderr(io.StringIO()):
++            try:
++                run(p, "add", "Bad", "--priority", "urgent")
++            except SystemExit as e:
++                assert e.code == 2
++            else:
++                raise AssertionError("invalid priority did not raise SystemExit")
++        assert not os.path.exists(p)
+diff --git c/todo/cli.py i/todo/cli.py
+index 4fbec28..d4eeba1 100644
+--- c/todo/cli.py
++++ i/todo/cli.py
+@@ -10,6 +10,8 @@ import sys
+ from . import store
+ 
+ DEFAULT_PATH = "todo.json"
++PRIORITIES = ("high", "normal", "low")
++PRIORITY_ORDER = {priority: rank for rank, priority in enumerate(PRIORITIES)}
+ 
+ 
+ def main(argv=None, path=DEFAULT_PATH, out=sys.stdout):
+@@ -17,7 +19,9 @@ def main(argv=None, path=DEFAULT_PATH, out=sys.stdout):
+     sub = p.add_subparsers(dest="cmd", required=True)
+     a = sub.add_parser("add")
+     a.add_argument("title")
+-    sub.add_parser("list")
++    a.add_argument("--priority", choices=PRIORITIES, default="normal")
++    l = sub.add_parser("list")
++    l.add_argument("--priority", choices=PRIORITIES)
+     d = sub.add_parser("done")
+     d.add_argument("id", type=int)
+     args = p.parse_args(argv)
+@@ -25,12 +29,24 @@ def main(argv=None, path=DEFAULT_PATH, out=sys.stdout):
+     tasks = store.load(path)
+     if args.cmd == "add":
+         new_id = max((t["id"] for t in tasks), default=0) + 1
+-        tasks.append({"id": new_id, "title": args.title, "done": False})
++        tasks.append(
++            {"id": new_id, "title": args.title, "done": False, "priority": args.priority}
++        )
+         store.save(path, tasks)
+         print(f"added {new_id}", file=out)
+     elif args.cmd == "list":
++        tasks = [
++            t
++            for t in tasks
++            if args.priority is None or t["priority"] == args.priority
++        ]
++        tasks.sort(key=lambda t: (PRIORITY_ORDER[t["priority"]], t["id"]))
+         for t in tasks:
+-            print(f"[{'x' if t['done'] else ' '}] {t['id']} {t['title']}", file=out)
++            suffix = "" if t["priority"] == "normal" else f" ({t['priority']})"
++            print(
++                f"[{'x' if t['done'] else ' '}] {t['id']} {t['title']}{suffix}",
++                file=out,
++            )
+     elif args.cmd == "done":
+         for t in tasks:
+             if t["id"] == args.id:
+diff --git c/todo/store.py i/todo/store.py
+index 8e75e15..8f7dcfc 100644
+--- c/todo/store.py
++++ i/todo/store.py
+@@ -3,11 +3,14 @@ import os
+ 
+ 
+ def load(path):
+-    """Tasks as a list of dicts: {"id": int, "title": str, "done": bool}."""
++    """Load tasks, treating tasks without a priority as normal priority."""
+     if not os.path.exists(path):
+         return []
+     with open(path) as f:
+-        return json.load(f)
++        tasks = json.load(f)
++    for task in tasks:
++        task.setdefault("priority", "normal")
++    return tasks
+ 
+ 
+ def save(path, tasks):

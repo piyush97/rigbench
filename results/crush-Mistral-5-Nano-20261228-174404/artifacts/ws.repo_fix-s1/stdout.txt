@@ -1,0 +1,3 @@
+I found two defects: separator trimming is missing, and truncation can split words.Fixed `slugify.py` to trim leading/trailing hyphens and truncate only at word boundaries.
+
+`python3 run_tests.py`: **5 passed, 0 failed**.

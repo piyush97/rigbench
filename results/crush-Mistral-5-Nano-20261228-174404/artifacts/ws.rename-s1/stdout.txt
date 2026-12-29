@@ -1,0 +1,5 @@
+The rename touches five modules plus tests and documentation; I’ll preserve the old name only as a warning-emitting wrapper in `shop`.The package now uses `order_total` internally, and the compatibility wrapper passes the existing tests. Next I’m updating the public tests and README, including explicit warning coverage.The remaining `calc_total` references are limited to the compatibility wrapper, its test, and its README note. I’m keeping it out of wildcard exports so `order_total` is the sole renamed public export.Renamed `calc_total` to `order_total` across the definition, callers, exports, tests, and README.
+
+Added `shop.calc_total` as a deprecated wrapper emitting `DeprecationWarning`; `shop.__all__` now exports only `order_total`.
+
+`python3 run_tests.py`: **4 passed, 0 failed**.

@@ -1,0 +1,5 @@
+`python3 run_tests.py`: **4 passed, 0 failed**. Targeted checks also passed; tests were unchanged.
+
+- **Shared mutable default:** `memo=[]` caused entries to leak between `Store` instances.
+- **Premature rounding:** totals were rounded after every addition instead of after summing.
+- **Wrong weekday modulus:** `day_of_week` used `% 6` instead of `% 7`.

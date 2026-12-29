@@ -1,0 +1,6 @@
+The failures point to shared `Store` state; the other defects are premature rounding and a six-day week modulus.`python3 run_tests.py`: **4 passed, 0 failed**. Tests were not modified.
+
+Root causes:
+1. Mutable default `memo=[]` shared entries between `Store` instances.
+2. `monthly_totals` rounded after every addition instead of rounding the final sum.
+3. `day_of_week` used `% 6` instead of `% 7`.

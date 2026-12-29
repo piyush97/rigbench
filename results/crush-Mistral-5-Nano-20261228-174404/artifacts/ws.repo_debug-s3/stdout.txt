@@ -1,0 +1,6 @@
+The failures point to shared state, weekday arithmetic, and premature rounding; I’m reproducing each independently before editing.Fixed with minimal edits; `python3 run_tests.py` reports **4 passed, 0 failed**. Tests were not modified.
+
+Root causes:
+1. Mutable default `memo=[]` shared entries between stores.
+2. Weekday calculation used modulo 6 instead of 7.
+3. Monthly totals were rounded after each addition instead of after summing.

@@ -1,0 +1,6 @@
+I’ll run the existing suite first, then update the CLI and tests.The CLI will default missing priorities to `normal` without rewriting legacy data.I’m adding coverage for storage, ordering, filtering, legacy files, and argparse errors.The suite passes; I’ll smoke-test `python3 -m todo` in a temporary directory and check the diff.Implemented priorities in `todo/cli.py`:
+- `add --priority high|normal|low`, defaulting to `normal`
+- Legacy tasks treated as normal
+- Priority ordering, filtering, and output suffixes
+
+Added tests in `tests/test_todo.py`. `python3 run_tests.py`: **5 passed, 0 failed**. Smoke-tested `python3 -m todo`.

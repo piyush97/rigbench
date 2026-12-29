@@ -1,0 +1,1 @@
+Validating the corrected Caddyfile, then restarting only Caddy.The `jelly.example.com` block was missing its closing brace, causing Caddy to reject the entire configuration and preventing all three sites from loading. I restored the brace without changing any upstream and restarted only Caddy, which is now active and serving all three sites.

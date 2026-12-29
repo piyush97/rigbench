@@ -1,0 +1,23 @@
+ slugify.py | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git c/slugify.py i/slugify.py
+index 1d4c9c2..67f707f 100644
+--- c/slugify.py
++++ i/slugify.py
+@@ -5,7 +5,12 @@ import unicodedata
+ def slugify(title: str, max_len: int = 60) -> str:
+     """URL slug for a blog post title: lowercase ASCII words joined by single hyphens, cut at a word boundary."""
+     s = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+-    s = re.sub(r"[^a-zA-Z0-9]+", "-", s).lower()
++    s = re.sub(r"[^a-zA-Z0-9]+", "-", s).strip("-").lower()
+     if len(s) > max_len:
+-        s = s[:max_len]
+-    return s
++        truncated = s[:max_len]
++        # Keep a word that ends exactly at the limit; otherwise remove the
++        # incomplete word at the end of the truncated slug.
++        if "-" in truncated and s[max_len:max_len + 1] != "-":
++            truncated = truncated.rsplit("-", 1)[0]
++        s = truncated
++    return s.strip("-")

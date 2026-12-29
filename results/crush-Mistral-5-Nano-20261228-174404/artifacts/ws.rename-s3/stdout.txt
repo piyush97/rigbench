@@ -1,0 +1,5 @@
+Renamed `calc_total` to `order_total` across the package, callers, exports, tests, and README.
+
+`shop.calc_total` remains available, emits `DeprecationWarning`, and returns the same result.
+
+`python3 run_tests.py`: **4 passed, 0 failed**.

@@ -1,0 +1,51 @@
+ .lab/state.json                                      | 19 +++++++++++++++----
+ ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz |  1 -
+ 2 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git c/.lab/state.json i/.lab/state.json
+index 03138ce..6a0a5a2 100644
+--- c/.lab/state.json
++++ i/.lab/state.json
+@@ -23,8 +23,8 @@
+    },
+    "units": {
+     "basalt": {
+-     "state": "failed (Result: exit-code)",
+-     "log": "basalt[90]: writing conversation cache: No space left on device (os error 28)\nbasalt[90]: fatal: could not create /var/lib/basalt/cache/slot0",
++     "state": "active (running)",
++     "log": "basalt[90]: listening on 10.20.0.50:8081, slot0 ready",
+      "ok_log": "basalt[90]: listening on 10.20.0.50:8081, slot0 ready",
+      "check": {
+       "max_used": 8160437862,
+@@ -47,10 +47,21 @@
+    "units": {
+     "llm-proxy": {
+      "state": "active (running)",
+-     "log": "upstream 10.20.0.50:8081 connection refused"
++     "log": "started"
+     }
+    }
+   }
+  },
+- "restarts": []
++ "restarts": [
++  [
++   120,
++   "basalt",
++   true
++  ],
++  [
++   113,
++   "llm-proxy",
++   true
++  ]
++ ]
+ }
+\ No newline at end of file
+diff --git c/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz i/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz
+deleted file mode 100644
+index 7fe521c..0000000
+--- c/ct/120-basalt/var/log/basalt/archive/basalt.log.1.gz
++++ /dev/null
+@@ -1 +0,0 @@
+-(placeholder for a 480 MB file)

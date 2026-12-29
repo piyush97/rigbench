@@ -1,0 +1,1 @@
+Caddy failed to parse its Caddyfile because the `jelly.example.com` block was missing a closing `}`, taking all three sites down. I restored the brace without changing any upstream and restarted only Caddy; it is now active and serving all three sites, with all upstream services still running.

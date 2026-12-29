@@ -1,0 +1,17 @@
+ slugify.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git c/slugify.py i/slugify.py
+index 1d4c9c2..6521927 100644
+--- c/slugify.py
++++ i/slugify.py
+@@ -6,6 +6,9 @@ def slugify(title: str, max_len: int = 60) -> str:
+     """URL slug for a blog post title: lowercase ASCII words joined by single hyphens, cut at a word boundary."""
+     s = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+     s = re.sub(r"[^a-zA-Z0-9]+", "-", s).lower()
++    s = s.strip("-")
+     if len(s) > max_len:
+         s = s[:max_len]
++        if "-" in s:
++            s = s.rsplit("-", 1)[0]
+     return s

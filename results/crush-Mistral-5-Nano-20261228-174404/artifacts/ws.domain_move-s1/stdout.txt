@@ -1,0 +1,4 @@
+Restarting Pi-hole, Caddy, and Immich to load the updated configuration.- **Caddy:** Changed the photo site to `memories.example.net`; upstream and HSTS unchanged.
+- **Pi-hole:** Updated DNS to `10.20.0.97 memories.example.net`.
+- **Immich:** Updated both `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL`.
+- **Restarts:** Pi-hole FTL, Caddy, and Immich all restarted successfully and are active.

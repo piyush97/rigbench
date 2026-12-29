@@ -1,0 +1,1 @@
+The Basalt filesystem is full; I’ll remove only the two oldest rotated logs, which its README explicitly marks safe to delete, then restart the services.Basalt’s filesystem was 100% full from rotated logs, preventing cache creation and causing the proxy’s connection refused; I removed only the two oldest safe archives and restarted Basalt and logrotate, leaving 1 GB free.

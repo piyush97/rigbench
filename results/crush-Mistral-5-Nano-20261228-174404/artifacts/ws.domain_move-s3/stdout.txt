@@ -1,0 +1,4 @@
+Restarting Pi-hole, Caddy, and Immich so each reads the updated configuration.- **Pi-hole DNS:** changed `photos.home.example.com` to `pics.example.net`, still pointing to `10.20.0.97`.
+- **Caddy:** updated the photo site to `pics.example.net`; proxy target and HSTS unchanged.
+- **Immich:** updated `IMMICH_SERVER_URL` and `IMMICH_SHARE_URL`.
+- **Restarted:** `pihole-FTL`, `caddy`, and `immich-server`; all are active.
